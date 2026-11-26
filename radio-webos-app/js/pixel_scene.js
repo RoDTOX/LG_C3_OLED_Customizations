@@ -502,7 +502,8 @@
 
   function getState() {
     const activeKey = getActiveKey();
-    let label = MODES.find(m => m.id === currentMode)?.label || 'Auto';
+    const foundMode = MODES.find(m => m.id === currentMode);
+    const label = foundMode ? foundMode.label : 'Auto';
     let detail = THEME_LABELS[activeKey] || activeKey;
     if (currentMode === 'weather') {
       const tempStr = weatherState.temp !== null ? `${weatherState.temp}°C` : '...';
