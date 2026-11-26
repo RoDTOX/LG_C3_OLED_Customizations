@@ -1,0 +1,16 @@
+{
+  "id": "com.bogdan.radio",
+  "version": "1.0.0",
+  "vendor": "Bogdan",
+  "type": "web",
+  "main": "index.html",
+  "title": "Radio",
+  "resolution": "1280x720",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "uiRevision": 2,
+  "bgColor": "#000000",
+  "iconColor": "#FA243C",
+  "disableBackHistoryAPI": true,
+  "supportsAudioGuidance": false
+}

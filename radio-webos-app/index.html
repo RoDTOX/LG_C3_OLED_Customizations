@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1280, height=720, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Radio</title>
+  <link rel="stylesheet" href="css/style.css?v=2" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Animated 16-bit Pixel Art Backdrop (12fps low-cost canvas) -->
+    <canvas id="pixel-bg" class="pixel-bg"></canvas>
+    <div class="pixel-scrim"></div>
+
+    <!-- Main Content (Simplified, Cursor-Free D-Pad List) -->
+    <main class="main-content" id="main-content">
+      <header class="top-header">
+        <div class="header-left">
+          <span class="brand-name">RADIO</span>
+          <span id="view-subtitle" class="header-sub">Top Romania</span>
+        </div>
+        <div class="header-status">
+          <span id="sleep-badge" class="sleep-badge hidden">SLEEP --</span>
+          <span id="clock-display" class="clock-display">--:--</span>
+        </div>
+      </header>
+
+      <section id="genre-panel" class="genre-panel">
+        <div class="quick-tags" id="genre-tabs">
+          <button class="tag-chip focusable active" data-cat="romania" data-group="genres">Romania</button>
+          <button class="tag-chip focusable" data-cat="house_trance" data-group="genres">House/Trance</button>
+          <button class="tag-chip focusable" data-cat="pop" data-group="genres">Pop</button>
+          <button class="tag-chip focusable" data-cat="chillout" data-group="genres">Chillout</button>
+          <button class="tag-chip focusable" data-cat="lounge_jazz" data-group="genres">Lounge/Jazz</button>
+          <button class="tag-chip focusable" data-cat="sleep" data-group="genres">Sleep</button>
+          <button class="tag-chip focusable" data-cat="adfree" data-group="genres">Ad-Free</button>
+          <button class="tag-chip focusable" data-cat="favorites" data-group="genres">♥ Favorites</button>
+        </div>
+      </section>
+
+      <div class="content-split">
+        <div id="content-area" class="content-area"></div>
+        <aside class="pixel-showcase" id="pixel-showcase">
+          <div class="showcase-card">
+            <div class="showcase-top">
+              <div class="eq-bars" id="eq-bars">
+                <span></span><span></span><span></span><span></span>
+              </div>
+              <span id="showcase-status" class="showcase-status">READY</span>
+            </div>
+            <div id="showcase-title" class="showcase-title">Select a station</div>
+            <div id="showcase-sub" class="showcase-sub">Press OK to play</div>
+            <div id="showcase-theme" class="showcase-theme">Theme: Auto</div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- Minimal Player Bar -->
+    <footer class="player-bar" id="player-bar">
+      <div class="player-station">
+        <div class="player-art" id="player-art">
+          <span class="art-initials">R</span>
+        </div>
+        <div class="player-meta">
+          <div class="player-title-row">
+            <span id="player-name" class="player-name">Select a station</span>
+            <span id="player-live-badge" class="live-badge hidden">LIVE</span>
+          </div>
+          <span id="player-sub" class="player-sub">OK = Play • Arrows = Scroll</span>
+        </div>
+      </div>
+
+      <div class="player-controls">
+        <button id="btn-prev" class="ctrl-btn focusable" data-group="player" title="Prev">⏮</button>
+        <button id="btn-play" class="ctrl-btn ctrl-play focusable" data-group="player" title="Play / Pause">▶</button>
+        <button id="btn-next" class="ctrl-btn focusable" data-group="player" title="Next">⏭</button>
+        <button id="btn-fav" class="ctrl-btn focusable" data-group="player" title="Favorite">♡</button>
+      </div>
+
+      <div class="player-extras">
+        <button id="btn-theme" class="extra-btn focusable" data-group="player">Theme: Auto</button>
+        <button id="btn-sleep" class="extra-btn focusable" data-group="player">Sleep: Off</button>
+        <button id="btn-oled-bar" class="extra-btn focusable" data-group="player">OLED</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- OLED Burn-in Protection / Ambient Overlay -->
+  <div id="oled-overlay" class="oled-overlay hidden">
+    <div id="oled-drift-box" class="oled-drift-box">
+      <div id="oled-clock" class="oled-clock">22:30</div>
+      <div id="oled-station" class="oled-station">Groove Salad</div>
+      <div id="oled-genre" class="oled-genre">Ad-Free</div>
+      <div class="oled-hint">Press any key to return</div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <audio id="audio-player" preload="none"></audio>
+  <script src="js/pixel_scene.js?v=3"></script>
+  <script src="js/stations.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
+</body>
+</html>

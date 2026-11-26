@@ -1,0 +1,7 @@
+# Build artifacts & temporary captures
+*.ipk
+tv_screenshot_*.png
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
