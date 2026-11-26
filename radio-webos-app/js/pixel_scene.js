@@ -161,70 +161,73 @@
     return 'rooftop';
   }
 
-  // --- 8 Pixel Themes + Dynamic Weather Scene ---
+  // --- 8 Pixel Themes + Dynamic Weather Scene (Vivid OLED-tuned palettes) ---
   function drawRooftop(t) {
-    [[0, 35, '#0b0d24'], [35, 70, '#171b3d'], [70, 115, '#262654'], [115, 180, '#3b2d5e']].forEach(([y0, y1, c]) => px(0, y0, W, y1 - y0, c));
-    px(262, 18, 18, 18, '#fef3c7');
-    px(266, 20, 14, 14, '#fde68a');
-    stars.forEach(s => { if (Math.sin(t * 0.12 + s.p) > 0.2) px(s.x, s.y, 1, 1, '#fff7d6'); });
+    [[0, 32, '#1b1444'], [32, 66, '#362169'], [66, 102, '#622b7a'], [102, 140, '#9e3b76'], [140, 180, '#d16866']].forEach(([y0, y1, c]) => px(0, y0, W, y1 - y0, c));
+    px(260, 18, 20, 20, '#fef08a');
+    px(264, 21, 14, 14, '#fef9c3');
+    stars.forEach(s => { if (Math.sin(t * 0.12 + s.p) > 0.1) px(s.x, s.y, 1, 1, '#fff7d6'); });
 
     for (let i = 0; i < 16; i++) {
       const bx = i * 21;
-      const bh = 35 + Math.floor(rand(i + 3) * 48);
-      px(bx, 140 - bh, 19, bh + 40, '#121329');
-      for (let wy = 145 - bh; wy < 134; wy += 7) {
+      const bh = 38 + Math.floor(rand(i + 3) * 52);
+      px(bx, 142 - bh, 19, bh + 38, '#1a1536');
+      px(bx, 142 - bh, 19, 2, '#3b2e66');
+      for (let wy = 148 - bh; wy < 136; wy += 7) {
         for (let wx = bx + 3; wx < bx + 15; wx += 5) {
-          if (rand(wx * 7 + wy) > 0.45) {
-            px(wx, wy, 3, 4, ((wx + wy + Math.floor(t / 30)) % 11 === 0) ? '#38bdf8' : '#f2b969');
+          if (rand(wx * 7 + wy) > 0.4) {
+            px(wx, wy, 3, 4, ((wx + wy + Math.floor(t / 30)) % 9 === 0) ? '#38bdf8' : '#fbbf24');
           }
         }
       }
     }
 
-    px(180, 134, 140, 46, '#0d0b1a');
-    px(180, 132, 140, 2, '#2d2647');
-    px(206, 114, 22, 18, '#232038');
-    px(209, 117, 12, 12, '#0f0d1c');
+    px(176, 134, 144, 46, '#140f29');
+    px(176, 132, 144, 2, '#534380');
+    px(204, 114, 22, 18, '#2d264f');
+    px(207, 117, 12, 12, '#120f24');
     const f = t % 4;
-    px(214, 117, 2, 12, f < 2 ? '#6b658a' : '#3d3854');
-    px(209, 122, 12, 2, f >= 2 ? '#6b658a' : '#3d3854');
+    px(212, 117, 2, 12, f < 2 ? '#94a3b8' : '#475569');
+    px(207, 122, 12, 2, f >= 2 ? '#94a3b8' : '#475569');
 
-    const glow = (t % 24 < 2) ? '#7a1c31' : '#fa243c';
-    px(244, 106, 52, 14, '#1b1026');
-    px(245, 107, 50, 12, glow);
-    px(248, 111, 44, 4, '#fff');
+    const glow = (t % 24 < 2) ? '#9f1239' : '#fb7185';
+    px(242, 104, 56, 16, '#271236');
+    px(244, 106, 52, 12, glow);
+    px(248, 110, 44, 4, '#fff1f2');
 
     const sy = 128 - (t % 12);
-    px(236, sy, 2, 2, '#cbd5e1');
-    px(235, 128, 5, 4, '#e5e7eb');
+    px(234, sy, 2, 2, '#f1f5f9');
+    px(233, 128, 6, 4, '#f8fafc');
   }
 
   function drawCyber(t) {
-    px(0, 0, W, H, '#070914');
+    [[0, 45, '#111033'], [45, 95, '#1e164d'], [95, 145, '#301b63'], [145, 180, '#13162e']].forEach(([y0, y1, c]) => px(0, y0, W, y1 - y0, c));
     for (let i = 0; i < 12; i++) {
       const bx = i * 28;
       const bh = 55 + Math.floor(rand(i + 20) * 75);
-      px(bx, 150 - bh, 25, bh + 30, '#0f1326');
-      const nc = i % 2 === 0 ? '#00f5d4' : '#ff2a85';
-      if ((i + Math.floor(t / 15)) % 3 !== 0) px(bx + 3, 154 - bh, 19, 2, nc);
-      px(bx + 6, 162 - bh, 4, 14, (t % 20 < 10) ? '#38bdf8' : '#1e293b');
+      px(bx, 150 - bh, 25, bh + 30, '#171c3b');
+      px(bx, 150 - bh, 25, 2, '#334155');
+      const nc = i % 2 === 0 ? '#22d3ee' : '#f43f5e';
+      if ((i + Math.floor(t / 15)) % 3 !== 0) px(bx + 3, 154 - bh, 19, 3, nc);
+      px(bx + 6, 164 - bh, 5, 14, (t % 20 < 10) ? '#38bdf8' : '#a855f7');
+      px(bx + 15, 164 - bh, 4, 10, '#fbbf24');
     }
 
     const tx = ((t * 5) % (W + 120)) - 100;
-    px(0, 110, W, 4, '#1e2440');
-    px(tx, 102, 84, 8, '#1e293b');
-    for (let w = 4; w < 80; w += 8) px(tx + w, 104, 5, 3, '#38bdf8');
+    px(0, 110, W, 4, '#334155');
+    px(tx, 102, 84, 8, '#475569');
+    for (let w = 4; w < 80; w += 8) px(tx + w, 104, 5, 3, '#67e8f9');
 
-    px(0, 150, W, 30, '#0a0c1c');
-    for (let i = 0; i < 20; i++) {
+    px(0, 150, W, 30, '#12172b');
+    for (let i = 0; i < 22; i++) {
       const rx = (i * 19 + t) % W;
-      px(rx, 154 + (i % 5) * 4, 10, 1, i % 2 ? '#00f5d4' : '#ff2a85');
+      px(rx, 154 + (i % 5) * 4, 12, 1, i % 2 ? '#22d3ee' : '#fb7185');
     }
 
     drops.forEach(d => {
       d.y = (d.y + d.sp * 1.6) % H;
       d.x = (d.x - 1.2 + W) % W;
-      px(d.x, d.y, 1, 5, '#67e8f9');
+      px(d.x, d.y, 1, 5, '#a5f3fc');
     });
   }
 

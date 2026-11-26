@@ -3,6 +3,12 @@
   const STORAGE_RECENT = 'radio_recent_v1';
   const STORAGE_LAST = 'radio_last_v1';
   const STORAGE_QOS = 'radio_qos_v1';
+  const STORAGE_LAYOUT = 'radio_layout_v1';
+
+  const SVG_PLAY = '<svg shape-rendering="crispEdges" width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="2" width="2" height="12"/><rect x="6" y="3" width="2" height="10"/><rect x="8" y="4" width="2" height="8"/><rect x="10" y="5" width="2" height="6"/><rect x="12" y="7" width="2" height="2"/></svg>';
+  const SVG_PAUSE = '<svg shape-rendering="crispEdges" width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="4" height="10"/><rect x="9" y="3" width="4" height="10"/></svg>';
+  const SVG_HEART_EMPTY = '<svg shape-rendering="crispEdges" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5 L5 3 L8 5 L11 3 L13 5 L13 8 L8 13 L3 8 Z"/></svg>';
+  const SVG_HEART_FULL = '<svg shape-rendering="crispEdges" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="3" height="2"/><rect x="10" y="3" width="3" height="2"/><rect x="2" y="5" width="12" height="3"/><rect x="3" y="8" width="10" height="2"/><rect x="5" y="10" width="6" height="2"/><rect x="7" y="12" width="2" height="2"/></svg>';
 
   const audio = document.getElementById('audio-player');
   let hls = null;
@@ -45,6 +51,7 @@
     btnPrev: document.getElementById('btn-prev'),
     btnNext: document.getElementById('btn-next'),
     btnFav: document.getElementById('btn-fav'),
+    btnLayout: document.getElementById('btn-layout'),
     btnTheme: document.getElementById('btn-theme'),
     btnSleep: document.getElementById('btn-sleep'),
     btnOledBar: document.getElementById('btn-oled-bar'),
@@ -310,7 +317,22 @@
   function updateThemeUI(info) {
     const st = info || (window.PixelScene && window.PixelScene.getState());
     if (!st) return;
-    if (els.btnTheme) {
+    function applyLayoutMode(full) {
+    const appEl = document.getElementById('app');
+    if (appEl) appEl.classList.toggle('layout-full', full);
+    if (els.btnLayout) els.btnLayout.textContent = full ? 'View: Full' : 'View: Split';
+    try { localStorage.setItem(STORAGE_LAYOUT, full ? 'full' : 'split'); } catch (e) {}
+  }
+
+  if (els.btnLayout) {
+    els.btnLayout.addEventListener('click', () => {
+      const appEl = document.getElementById('app');
+      const nextFull = !(appEl && appEl.classList.contains('layout-full'));
+      applyLayoutMode(nextFull);
+    });
+  }
+
+  if (els.btnTheme) {
       els.btnTheme.textContent = st.mode === 'auto'
         ? `Theme: Auto (${st.detail})`
         : st.mode === 'weather'
@@ -332,9 +354,9 @@
       els.playerName.textContent = 'Select a station';
       els.playerSub.textContent = 'Press OK on any channel to play';
       els.playerLiveBadge.classList.add('hidden');
-      els.btnPlay.textContent = '▶';
+      els.btnPlay.innerHTML = SVG_PLAY;
       els.btnFav.classList.remove('fav-active');
-      els.btnFav.textContent = '♡';
+      els.btnFav.innerHTML = SVG_HEART_EMPTY;
       if (els.showcaseTitle) els.showcaseTitle.textContent = 'Select a station';
       if (els.showcaseSub) els.showcaseSub.textContent = 'Press OK to play';
       if (els.showcaseStatus) els.showcaseStatus.textContent = 'READY';
@@ -345,7 +367,7 @@
     els.playerName.textContent = s.name;
     els.playerSub.textContent = `${s.adFree ? 'Ad-Free' : (s.country || 'LIVE')} • ${s.tags || 'Radio'}`;
     els.playerLiveBadge.classList.toggle('hidden', !state.isPlaying);
-    els.btnPlay.textContent = state.isPlaying ? '⏸' : '▶';
+    els.btnPlay.innerHTML = state.isPlaying ? SVG_PAUSE : SVG_PLAY;
 
     if (els.showcaseTitle) els.showcaseTitle.textContent = s.name;
     if (els.showcaseSub) els.showcaseSub.textContent = s.tags || 'Live Radio';
@@ -361,7 +383,7 @@
 
     const fav = isFavorite(s);
     els.btnFav.classList.toggle('fav-active', fav);
-    els.btnFav.textContent = fav ? '♥' : '♡';
+    els.btnFav.innerHTML = fav ? SVG_HEART_FULL : SVG_HEART_EMPTY;
 
     if (s.favicon) {
       els.playerArt.innerHTML = `<img src="${s.favicon}" alt="" onerror="this.parentElement.innerHTML='<span class=\\'art-initials\\'>${getInitials(s.name)}</span>'">`;
@@ -793,6 +815,21 @@
   els.btnPrev.addEventListener('click', () => playRelative(-1));
   els.btnNext.addEventListener('click', () => playRelative(1));
   els.btnFav.addEventListener('click', () => toggleFavorite());
+  function applyLayoutMode(full) {
+    const appEl = document.getElementById('app');
+    if (appEl) appEl.classList.toggle('layout-full', full);
+    if (els.btnLayout) els.btnLayout.textContent = full ? 'View: Full' : 'View: Split';
+    try { localStorage.setItem(STORAGE_LAYOUT, full ? 'full' : 'split'); } catch (e) {}
+  }
+
+  if (els.btnLayout) {
+    els.btnLayout.addEventListener('click', () => {
+      const appEl = document.getElementById('app');
+      const nextFull = !(appEl && appEl.classList.contains('layout-full'));
+      applyLayoutMode(nextFull);
+    });
+  }
+
   if (els.btnTheme) {
     els.btnTheme.addEventListener('click', () => {
       if (!window.PixelScene) return;
@@ -882,6 +919,10 @@
   async function init() {
     updateClock();
     setInterval(updateClock, 15000);
+
+    try {
+      applyLayoutMode(localStorage.getItem(STORAGE_LAYOUT) === 'full');
+    } catch (e) {}
 
     if (window.PixelScene) {
       window.PixelScene.onChange(updateThemeUI);

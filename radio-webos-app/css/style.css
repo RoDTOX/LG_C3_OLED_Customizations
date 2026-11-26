@@ -54,9 +54,13 @@ html, body {
 .pixel-scrim {
   position: fixed;
   inset: 0;
-  background: linear-gradient(90deg, rgba(8, 7, 18, 0.88) 0%, rgba(8, 7, 18, 0.72) 55%, rgba(8, 7, 18, 0.16) 100%);
+  background: linear-gradient(90deg, rgba(8, 7, 18, 0.78) 0%, rgba(8, 7, 18, 0.56) 56%, rgba(8, 7, 18, 0.0) 100%);
   z-index: 1;
   pointer-events: none;
+}
+
+.app-shell.layout-full .pixel-scrim {
+  background: linear-gradient(180deg, rgba(8, 7, 18, 0.50) 0%, rgba(8, 7, 18, 0.68) 100%);
 }
 
 /* Main Content */
@@ -162,10 +166,18 @@ html, body {
 }
 
 .content-area {
-  width: 58%;
+  width: 62%;
   height: 100%;
   overflow-y: auto;
   padding-right: 6px;
+}
+
+.app-shell.layout-full .content-area {
+  width: 100%;
+}
+
+.app-shell.layout-full .pixel-showcase {
+  display: none;
 }
 
 .content-area::-webkit-scrollbar {
@@ -176,7 +188,7 @@ html, body {
 }
 
 .pixel-showcase {
-  width: 42%;
+  width: 38%;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -351,12 +363,14 @@ html, body {
   min-width: 0;
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 14px;
 }
 
 .row-title {
   font-size: 15px;
   font-weight: 700;
+  flex-shrink: 0;
+  max-width: 56%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -448,6 +462,10 @@ html, body {
 .cards-grid .station-card {
   flex: none;
   width: 100%;
+}
+
+.app-shell.layout-full .cards-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .station-card {

@@ -66,10 +66,10 @@ window.RadioCatalog = (function () {
     {
       id: 'ro-zu',
       name: 'Radio ZU',
-      url: 'https://live7digi.antenaplay.ro/radiozu/radiozu.m3u8',
+      url: 'https://live4ro.antenaplay.ro/radiozu/radiozu-48000.m3u8',
       urls: [
-        'https://live7digi.antenaplay.ro/radiozu/radiozu.m3u8',
-        'https://zuicast.digitalag.ro:9420/zu'
+        'https://live4ro.antenaplay.ro/radiozu/radiozu-48000.m3u8',
+        'https://live7digi.antenaplay.ro/radiozu/radiozu.m3u8'
       ],
       tags: 'pop, hits, dance, romania',
       country: 'RO',
