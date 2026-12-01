@@ -48,6 +48,8 @@ html, body {
   height: 720px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+  transform: translateZ(0);
+  will-change: transform;
   z-index: 0;
 }
 
@@ -166,10 +168,14 @@ html, body {
 }
 
 .content-area {
+  position: relative;
   width: 62%;
   height: 100%;
   overflow-y: auto;
   padding-right: 6px;
+  scroll-behavior: smooth;
+  transform: translateZ(0);
+  contain: layout paint;
 }
 
 .app-shell.layout-full .content-area {
@@ -313,6 +319,7 @@ html, body {
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
+  contain: layout style;
 }
 
 .station-row.playing {

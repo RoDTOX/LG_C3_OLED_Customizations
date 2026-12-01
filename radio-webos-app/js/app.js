@@ -458,7 +458,7 @@
     const statusDotClass = !health ? 'status-dot' : (health.online ? 'status-dot online' : 'status-dot offline');
 
     const artHtml = station.favicon
-      ? `<img src="${station.favicon}" loading="lazy" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+      ? `<img src="${station.favicon}" loading="lazy" decoding="async" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
          <div style="display:none;width:100%;height:100%;align-items:center;justify-content:center;background:linear-gradient(135deg,${bg},#0b0f14)">${svg}</div>`
       : `<div style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;background:linear-gradient(135deg,${bg},#0b0f14)">${svg}</div>`;
 
@@ -745,19 +745,53 @@
     }
   }
 
-  // Spatial D-pad Navigation
+  // Spatial D-pad Navigation (O(1) fast-path for station lists + smooth scroll)
   function setFocus(el) {
     if (!el) return;
-    document.querySelectorAll('.focusable.focused').forEach(f => f.classList.remove('focused'));
+    const prev = document.querySelector('.focusable.focused');
+    if (prev && prev !== el) prev.classList.remove('focused');
     el.classList.add('focused');
     el.focus({ preventScroll: true });
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
+    if (el.classList.contains('station-row') || el.classList.contains('station-card')) {
+      const area = els.contentArea;
+      if (area) {
+        const targetTop = el.offsetTop - (area.clientHeight - el.offsetHeight) / 2;
+        area.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+        return;
+      }
+    }
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   }
 
   function moveFocus(direction) {
+    const current = document.querySelector('.focusable.focused') || document.activeElement;
+
+    // Fast-path O(1) for vertical list rows (avoids layout thrashing on TV CPU)
+    if (current && current.classList && current.classList.contains('station-row')) {
+      if (direction === 'down') {
+        const nextRow = current.nextElementSibling;
+        if (nextRow && nextRow.classList.contains('focusable')) {
+          setFocus(nextRow);
+          return;
+        }
+        setFocus(els.btnPlay);
+        return;
+      }
+      if (direction === 'up') {
+        const prevRow = current.previousElementSibling;
+        if (prevRow && prevRow.classList.contains('focusable')) {
+          setFocus(prevRow);
+          return;
+        }
+        const activeChip = document.querySelector('#genre-tabs .tag-chip.active') || document.querySelector('#genre-tabs .tag-chip');
+        if (activeChip) setFocus(activeChip);
+        return;
+      }
+    }
+
     const all = Array.from(document.querySelectorAll('.focusable')).filter(el => el.offsetParent !== null);
     if (!all.length) return;
-    const current = document.querySelector('.focusable.focused') || document.activeElement;
     if (!current || !all.includes(current)) {
       setFocus(all[0]);
       return;
