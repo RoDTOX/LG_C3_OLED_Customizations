@@ -306,6 +306,8 @@
     if (Math.sin(m1A) >= 0) {
       ctx.fillStyle = '#e2e8f0';
       ctx.beginPath(); ctx.arc(m1x, m1y, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.beginPath(); ctx.arc(m1x + 4, m1y + 2, 9, 0, Math.PI * 2); ctx.fill();
     }
     const m2A = -t * 0.048 + 1.8;
     const m2x = px0 + Math.cos(m2A) * 172;
@@ -313,36 +315,42 @@
     if (Math.sin(m2A) >= 0 || Math.abs(m2x - px0) > r) {
       ctx.fillStyle = '#f59e0b';
       ctx.beginPath(); ctx.arc(m2x, m2y, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.arc(m2x - 2, m2y - 2, 3, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Space Station
-    const stX = (t * 1.1) % (W + 240) - 120;
-    const stY = 114 + Math.sin(t * 0.04) * 10;
-    px(stX, stY, 54, 10, '#94a3b8');
-    px(stX + 20, stY - 12, 14, 34, '#cbd5e1');
-    px(stX + 6, stY - 24, 8, 58, '#0284c7');
-    px(stX + 40, stY - 24, 8, 58, '#0284c7');
-    if (Math.floor(t) % 12 < 5) px(stX + 25, stY - 16, 4, 4, '#fb7185');
-
-    // Spaceship Squadron
-    const shipCycle = t % 190;
-    if (shipCycle < 140) {
-      const shX = -100 + shipCycle * 11.4;
-      const shY = 528 + Math.sin(shipCycle * 0.09) * 18;
-      px(shX - 48, shY + 5, 48, 4, Math.floor(t) % 2 ? '#22d3ee' : '#38bdf8');
-      px(shX, shY, 44, 12, '#f8fafc');
-      px(shX + 14, shY - 5, 16, 5, '#38bdf8');
-      px(shX + 44, shY + 4, 10, 5, '#cbd5e1');
+    // Sleek tapered shooting stars (no blocky ships/stations)
+    const cometCycle = (t + 40) % 130;
+    if (cometCycle < 55) {
+      const cx = W - cometCycle * 25;
+      const cy = 64 + cometCycle * 4.2;
+      const tailGrad = ctx.createLinearGradient(cx, cy, cx + 110, cy - 18);
+      tailGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      tailGrad.addColorStop(0.35, 'rgba(125, 211, 252, 0.65)');
+      tailGrad.addColorStop(1, 'rgba(167, 139, 250, 0)');
+      ctx.strokeStyle = tailGrad;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + 110, cy - 18);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Comet
-    const cometCycle = (t + 65) % 140;
-    if (cometCycle < 65) {
-      const cx = W - cometCycle * 22;
-      const cy = 60 + cometCycle * 4.5;
-      px(cx, cy, 8, 6, '#ffffff');
-      px(cx + 8, cy - 2, 28, 4, '#7dd3fc');
-      px(cx + 36, cy - 4, 40, 2, '#a78bfa');
+    const comet2 = (t + 105) % 175;
+    if (comet2 < 45) {
+      const cx2 = 120 + comet2 * 22;
+      const cy2 = 140 + comet2 * 3.5;
+      const tGrad2 = ctx.createLinearGradient(cx2, cy2, cx2 - 80, cy2 - 12);
+      tGrad2.addColorStop(0, 'rgba(253, 224, 71, 0.85)');
+      tGrad2.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.strokeStyle = tGrad2;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx2, cy2);
+      ctx.lineTo(cx2 - 80, cy2 - 12);
+      ctx.stroke();
     }
   }
 
@@ -429,23 +437,41 @@
     }
     ctx.restore();
 
-    // 3. Layered Mountain Ridge + City Silhouette
-    const mPts = [[0, 355], [110, 275], [220, 335], [360, 245], [500, 335], [640, 375], [840, 365], [980, 258], [1120, 325], [1220, 275], [W, 340]];
+    // 3. Detailed Multi-Ridge Organic Mountains + Distant Neon City Skyline
+    // Far jagged mountain ridge
     ctx.beginPath();
     ctx.moveTo(0, horiz);
-    mPts.forEach(function (pt) { ctx.lineTo(pt[0], pt[1]); });
+    for (let x = 0; x <= W; x += 12) {
+      const h1 = Math.sin(x * 0.008) * 58 + Math.cos(x * 0.023) * 32 + Math.sin(x * 0.055) * 10;
+      const valleyDip = Math.exp(-Math.pow((x - sunX) / 220, 2)) * 45;
+      ctx.lineTo(x, horiz - Math.max(12, 72 + h1 - valleyDip));
+    }
     ctx.lineTo(W, horiz);
     ctx.closePath();
-    const mGrad = ctx.createLinearGradient(0, 245, 0, horiz);
-    mGrad.addColorStop(0, '#3b0764');
-    mGrad.addColorStop(1, '#110326');
+    const mGrad = ctx.createLinearGradient(0, 240, 0, horiz);
+    mGrad.addColorStop(0, '#4c1d95');
+    mGrad.addColorStop(1, '#170533');
     ctx.fillStyle = mGrad;
     ctx.fill();
-    ctx.strokeStyle = '#e879f9';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    mPts.forEach(function (pt, idx) { if (idx === 0) ctx.moveTo(pt[0], pt[1]); else ctx.lineTo(pt[0], pt[1]); });
-    ctx.stroke();
+
+    // Distant Cyberpunk City Skyline across the horizon
+    for (let bx = 6; bx < W - 12; bx += 22) {
+      if (Math.abs(bx - sunX) < 110) continue; // keep sun center open
+      const bw = 16 + Math.floor(rand(bx * 3) * 14);
+      const bh = 28 + Math.floor(rand(bx * 5) * 78);
+      const by = horiz - bh;
+      px(bx, by, bw, bh, '#0b031e');
+      px(bx, by, bw, 2, rand(bx * 7) > 0.5 ? '#22d3ee' : '#e879f9');
+      if (rand(bx * 11) > 0.65) px(bx + bw / 2, by - 14, 1, 14, '#f43f5e'); // spire
+      // Tiny glowing window grid
+      for (let wy = by + 6; wy < horiz - 6; wy += 7) {
+        for (let wx = bx + 3; wx < bx + bw - 4; wx += 5) {
+          if (rand(wx * 13 + wy * 7) > 0.45) {
+            px(wx, wy, 2, 3, rand(wx + wy) > 0.5 ? '#22d3ee' : '#f472b6');
+          }
+        }
+      }
+    }
 
     // 4. Synthwave Neon Grid Plain (Ground)
     const floorGrad = ctx.createLinearGradient(0, horiz, 0, H);
@@ -547,9 +573,9 @@
       drawOutrunPalm(roadC + roadW + 42 * sc, py + 6, sc);
     });
 
-    // 7. Sleek Lamborghini / OutRun Supercar cruising on the highway
-    const steer = Math.sin(t * 0.05) * 28;
-    const carX = playerX + steer;
+    // 7. Sleek Lamborghini / OutRun Supercar cruising in the RIGHT LANE (not straddling center line)
+    const steer = Math.sin(t * 0.045) * 18;
+    const carX = playerX + 128 + steer;
     const carY = 598 + Math.sin(t * 0.3) * 2;
 
     // Underglow
@@ -755,77 +781,139 @@
       drawAlpineTree(tx, 505 + (idx % 2) * 20, 125 + (idx % 3) * 28, season, isNight);
     });
 
-    // 5. High-Detail Swiss/Alpine Timber Chalet (x=720..1040)
-    const cx0 = 720, cy0 = 370;
-    // Stone Chimney + Smoke
-    px(cx0 + 236, cy0 - 70, 32, 95, '#57534e');
-    px(cx0 + 232, cy0 - 74, 40, 8, '#78716c');
+    // 5. High-Detail 3D-Perspective Alpine Timber Chalet (front gable + shaded side wall + porch)
+    const cx0 = 700, cy0 = 365;
+    // Stone Chimney with shaded side & cap
+    px(cx0 + 252, cy0 - 52, 24, 86, '#57534e');
+    px(cx0 + 276, cy0 - 52, 12, 86, '#3f3b38');
+    px(cx0 + 248, cy0 - 58, 44, 8, '#78716c');
+    if (season === 'Winter') px(cx0 + 248, cy0 - 63, 44, 5, '#f8fafc');
     for (let s = 0; s < 6; s++) {
       const prog = ((t * 1.6 + s * 28) % 150);
-      const smX = cx0 + 248 + Math.sin(prog * 0.045) * 16 + prog * 0.25;
-      const smY = cy0 - 80 - prog;
+      const smX = cx0 + 266 + Math.sin(prog * 0.045) * 16 + prog * 0.25;
+      const smY = cy0 - 66 - prog;
       const smR = 10 + prog * 0.14;
       ctx.fillStyle = 'rgba(226, 232, 240, ' + Math.max(0.05, 0.42 - prog / 360).toFixed(2) + ')';
       ctx.beginPath(); ctx.arc(smX, smY, smR, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Stone Foundation
-    px(cx0 + 12, cy0 + 150, 296, 30, '#44403c');
-    // Timber Chalet Body + Horizontal Logs
-    px(cx0 + 16, cy0 + 48, 288, 104, '#5c341d');
-    for (let ly = cy0 + 56; ly < cy0 + 150; ly += 12) px(cx0 + 16, ly, 288, 2, '#3b2010');
-    // Vertical timber corner posts & porch deck
-    px(cx0 + 16, cy0 + 48, 12, 104, '#3b2010');
-    px(cx0 + 292, cy0 + 48, 12, 104, '#3b2010');
-    px(cx0, cy0 + 178, 320, 10, '#451a03'); // porch deck
-    px(cx0 + 132, cy0 + 188, 56, 8, '#57534e'); // stone step
-
-    // Steep Pitched Chalet Roof + Eaves + Snow Layer
-    ctx.fillStyle = '#3b180c';
+    // Snow-dusted stone path leading from front porch
+    ctx.fillStyle = season === 'Winter' ? '#94a3b8' : '#57534e';
     ctx.beginPath();
-    ctx.moveTo(cx0 + 160, cy0 - 38);
-    ctx.lineTo(cx0 - 20, cy0 + 58);
-    ctx.lineTo(cx0 + 340, cy0 + 58);
+    ctx.moveTo(cx0 + 96, cy0 + 186);
+    ctx.lineTo(cx0 + 144, cy0 + 186);
+    ctx.lineTo(cx0 + 185, H);
+    ctx.lineTo(cx0 + 55, H);
     ctx.closePath();
     ctx.fill();
-    if (season === 'Winter') {
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.moveTo(cx0 + 160, cy0 - 42);
-      ctx.lineTo(cx0 - 22, cy0 + 54);
-      ctx.lineTo(cx0 - 12, cy0 + 62);
-      ctx.lineTo(cx0 + 160, cy0 - 26);
-      ctx.lineTo(cx0 + 332, cy0 + 62);
-      ctx.lineTo(cx0 + 342, cy0 + 54);
-      ctx.closePath();
-      ctx.fill();
+
+    // Stone Foundation (3D front + dark side)
+    px(cx0 + 24, cy0 + 150, 192, 34, '#44403c');
+    px(cx0 + 216, cy0 + 150, 92, 34, '#292524');
+
+    // Front Gable Timber Wall (warm lit wood) + Side Wall (shaded wood)
+    const wallGrad = ctx.createLinearGradient(cx0 + 24, cy0 + 52, cx0 + 24, cy0 + 150);
+    wallGrad.addColorStop(0, '#6e3f22');
+    wallGrad.addColorStop(1, '#4d2b16');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(cx0 + 24, cy0 + 52, 192, 98);
+    // Shaded right side wall
+    px(cx0 + 216, cy0 + 52, 92, 98, '#361e10');
+    // Log grooves on both walls
+    for (let ly = cy0 + 60; ly < cy0 + 150; ly += 10) {
+      px(cx0 + 24, ly, 192, 2, '#3b2010');
+      px(cx0 + 216, ly, 92, 2, '#241309');
+    }
+    // Stacked firewood pile under right side eave
+    for (let fw = 0; fw < 3; fw++) {
+      for (let fx = 0; fx < 5; fx++) {
+        ctx.fillStyle = fw % 2 === 0 ? '#78350f' : '#92400e';
+        ctx.beginPath(); ctx.arc(cx0 + 232 + fx * 12, cy0 + 144 - fw * 9, 5, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
-    // Warm Golden Window Glow Spill
-    const winFlicker = (t % 18 < 4) ? '#fef08a' : '#fbbf24';
-    const wGlow = ctx.createRadialGradient(cx0 + 160, cy0 + 120, 20, cx0 + 160, cy0 + 120, 220);
-    wGlow.addColorStop(0, isNight ? 'rgba(251, 191, 36, 0.36)' : 'rgba(251, 191, 36, 0.14)');
+    // 3D Overhanging Slate Roof (Front Gable + Side Slope)
+    // Side roof plane (darker slate)
+    ctx.fillStyle = '#1e1b24';
+    ctx.beginPath();
+    ctx.moveTo(cx0 + 120, cy0 - 36);
+    ctx.lineTo(cx0 + 240, cy0 - 36);
+    ctx.lineTo(cx0 + 324, cy0 + 56);
+    ctx.lineTo(cx0 + 224, cy0 + 56);
+    ctx.closePath();
+    ctx.fill();
+
+    // Front gable timber triangle
+    ctx.fillStyle = '#5c341d';
+    ctx.beginPath();
+    ctx.moveTo(cx0 + 120, cy0 - 24);
+    ctx.lineTo(cx0 + 20, cy0 + 56);
+    ctx.lineTo(cx0 + 220, cy0 + 56);
+    ctx.closePath();
+    ctx.fill();
+
+    // Heavy front bargeboards (eaves)
+    ctx.strokeStyle = '#29150b';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(cx0 + 6, cy0 + 62);
+    ctx.lineTo(cx0 + 120, cy0 - 34);
+    ctx.lineTo(cx0 + 232, cy0 + 62);
+    ctx.stroke();
+
+    if (season === 'Winter') {
+      // Thick organic snow blanket on side roof + gable eaves
+      ctx.fillStyle = '#f1f5f9';
+      ctx.beginPath();
+      ctx.moveTo(cx0 + 120, cy0 - 42);
+      ctx.lineTo(cx0 + 242, cy0 - 42);
+      ctx.lineTo(cx0 + 328, cy0 + 54);
+      ctx.lineTo(cx0 + 228, cy0 + 54);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(cx0 + 4, cy0 + 58);
+      ctx.lineTo(cx0 + 120, cy0 - 38);
+      ctx.lineTo(cx0 + 234, cy0 + 58);
+      ctx.stroke();
+    }
+
+    // Warm Golden Window Glow Spill onto porch & snow
+    const winFlicker = (Math.floor(t) % 18 < 4) ? '#fef08a' : '#fbbf24';
+    const wGlow = ctx.createRadialGradient(cx0 + 120, cy0 + 124, 18, cx0 + 120, cy0 + 124, 210);
+    wGlow.addColorStop(0, isNight ? 'rgba(251, 191, 36, 0.34)' : 'rgba(251, 191, 36, 0.12)');
     wGlow.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = wGlow;
     ctx.fillRect(cx0 - 80, cy0, 480, 320);
 
-    // Attic Window + Left & Right Multi-Pane Windows
+    // Attic + Front + Side Multi-Pane Windows with inner gradient warmth
     [
-      [cx0 + 142, cy0 + 2, 36, 30],
-      [cx0 + 44, cy0 + 76, 56, 48],
-      [cx0 + 220, cy0 + 76, 56, 48]
+      [cx0 + 104, cy0 + 10, 32, 26],
+      [cx0 + 40, cy0 + 78, 44, 42],
+      [cx0 + 156, cy0 + 78, 44, 42],
+      [cx0 + 244, cy0 + 78, 36, 36]
     ].forEach(function (w) {
       px(w[0] - 4, w[1] - 4, w[2] + 8, w[3] + 8, '#29150b');
-      px(w[0], w[1], w[2], w[3], winFlicker);
-      px(w[0] + w[2] / 2 - 2, w[1], 4, w[3], '#29150b');
-      px(w[0], w[1] + w[3] / 2 - 2, w[2], 4, '#29150b');
-      if (season === 'Winter') px(w[0] - 6, w[1] + w[3] + 2, w[2] + 12, 5, '#f8fafc');
+      const wg = ctx.createLinearGradient(0, w[1], 0, w[1] + w[3]);
+      wg.addColorStop(0, '#d97706');
+      wg.addColorStop(0.55, winFlicker);
+      wg.addColorStop(1, '#fef9c3');
+      ctx.fillStyle = wg;
+      ctx.fillRect(w[0], w[1], w[2], w[3]);
+      px(w[0] + w[2] / 2 - 1, w[1], 3, w[3], '#29150b');
+      px(w[0], w[1] + w[3] / 2 - 1, w[2], 3, '#29150b');
+      if (season === 'Winter') px(w[0] - 5, w[1] + w[3] + 2, w[2] + 10, 4, '#f8fafc');
     });
 
-    // Timber Door + Hanging Porch Lantern
-    px(cx0 + 136, cy0 + 92, 48, 86, '#361c0e');
-    px(cx0 + 144, cy0 + 102, 32, 26, '#f59e0b');
-    px(cx0 + 116, cy0 + 98, 10, 14, '#fef08a');
+    // Porch Roof + Pillars + Door + Hanging Warm Lantern
+    px(cx0 + 88, cy0 + 82, 64, 8, '#29150b');
+    px(cx0 + 92, cy0 + 90, 6, 94, '#3b2010');
+    px(cx0 + 142, cy0 + 90, 6, 94, '#3b2010');
+    px(cx0 + 104, cy0 + 98, 32, 82, '#361c0e');
+    px(cx0 + 110, cy0 + 108, 20, 22, '#f59e0b');
+    px(cx0 + 98, cy0 + 96, 8, 12, '#fef08a'); // lantern
 
     // 6. Season / Weather Atmospheric Particles
     if (isRain) {
