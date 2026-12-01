@@ -1,7 +1,9 @@
 (function () {
-  // 426x240 = exact 3x integer pixel scale for 1280x720
-  const W = 426;
-  const H = 240;
+  // Native 1280x720 canvas for crisp high-detail scenes; AVS buffers run at 426x240 for speed
+  const W = 1280;
+  const H = 720;
+  const AW = 426;
+  const AH = 240;
   const STORAGE_THEME = 'radio_theme_v1';
   const STORAGE_GEO = 'radio_geo_v1';
 
@@ -47,7 +49,6 @@
 
   let stationContext = { category: 'romania', tags: '', name: '' };
 
-  // Live IP Weather + Season State for Cozy Mountain Cabin
   const envState = {
     city: 'Bucharest',
     lat: 44.4268,
@@ -63,7 +64,7 @@
   function detectSeason(temp, code) {
     if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return 'Winter';
     if (typeof temp === 'number' && temp <= 3) return 'Winter';
-    const m = new Date().getMonth(); // 0=Jan .. 11=Dec
+    const m = new Date().getMonth();
     if (m === 11 || m === 0 || m === 1) return 'Winter';
     if (m >= 2 && m <= 4) return 'Spring';
     if (m >= 5 && m <= 7) return 'Summer';
@@ -83,7 +84,6 @@
     const now = Date.now();
     if (!force && now - envState.lastFetch < 15 * 60 * 1000) return;
     envState.lastFetch = now;
-
     try {
       let geo = null;
       try {
@@ -93,31 +93,19 @@
           if (now - parsed.ts < 6 * 3600 * 1000) geo = parsed;
         }
       } catch (e) {}
-
       if (!geo) {
         try {
           const gRes = await fetch('https://get.geojs.io/v1/ip/geo.json');
           if (gRes.ok) {
             const gData = await gRes.json();
             if (gData.latitude && gData.longitude) {
-              geo = {
-                lat: parseFloat(gData.latitude),
-                lon: parseFloat(gData.longitude),
-                city: gData.city || 'Local',
-                ts: now
-              };
+              geo = { lat: parseFloat(gData.latitude), lon: parseFloat(gData.longitude), city: gData.city || 'Local', ts: now };
               try { localStorage.setItem(STORAGE_GEO, JSON.stringify(geo)); } catch (e) {}
             }
           }
         } catch (e) {}
       }
-
-      if (geo) {
-        envState.lat = geo.lat;
-        envState.lon = geo.lon;
-        envState.city = geo.city;
-      }
-
+      if (geo) { envState.lat = geo.lat; envState.lon = geo.lon; envState.city = geo.city; }
       const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + envState.lat +
         '&longitude=' + envState.lon + '&current=temperature_2m,weather_code,is_day&timezone=auto';
       const res = await fetch(url);
@@ -144,7 +132,7 @@
     return x - Math.floor(x);
   }
 
-  const stars = Array.from({ length: 110 }, function (_, i) {
+  const stars = Array.from({ length: 160 }, function (_, i) {
     return {
       x: Math.floor(rand(i + 1) * W),
       y: Math.floor(rand(i + 101) * H),
@@ -154,38 +142,36 @@
     };
   });
 
-  const asteroids = Array.from({ length: 14 }, function (_, i) {
+  const asteroids = Array.from({ length: 18 }, function (_, i) {
     return {
       x: rand(i + 301) * W,
-      y: 155 + rand(i + 331) * 76,
-      sp: 0.25 + rand(i + 361) * 0.55,
-      size: 2 + (i % 4)
+      y: 440 + rand(i + 331) * 240,
+      sp: 0.7 + rand(i + 361) * 1.5,
+      size: 4 + (i % 6)
     };
   });
 
-  const particles = Array.from({ length: 75 }, function (_, i) {
+  const particles = Array.from({ length: 110 }, function (_, i) {
     return {
       x: rand(i + 11) * W,
       y: rand(i + 51) * H,
-      sp: 0.5 + rand(i + 91) * 1.4,
-      sz: (i % 5 === 0) ? 2 : 1,
+      sp: 1.5 + rand(i + 91) * 3.5,
+      sz: (i % 4 === 0) ? 4 : 2,
       p: rand(i + 141) * Math.PI * 2
     };
   });
 
   function resolveAutoTheme() {
     const text = ((stationContext.category || '') + ' ' + (stationContext.tags || '') + ' ' + (stationContext.name || '')).toLowerCase();
-    if (/(sleep|drone|space|deep space|ambient|meditation|chillstep|electronic|trance|house|club)/.test(text)) {
-      return 'space';
-    }
-    if (/(jazz|lounge|soul|blues|acoustic|oldies|love|soft pop|chill|lofi|downtempo)/.test(text)) {
-      return 'fireplace';
-    }
+    if (/(trance|progressive|psy|uplifting)/.test(text)) return 'avs_spiral';
+    if (/(house|club|techno|edm|electronic|dance|beat blender|defcon)/.test(text)) return 'avs';
+    if (/(sleep|drone|space|deep space|ambient|meditation)/.test(text)) return 'space';
+    if (/(jazz|lounge|soul|blues|acoustic|oldies|love|soft pop|chill|lofi|downtempo)/.test(text)) return 'fireplace';
     return 'synth';
   }
 
   // =========================================================================
-  // 1. DEEP SPACE
+  // 1. DEEP SPACE (Native 1280x720 Crisp Detail)
   // =========================================================================
   const spaceBackdrop = document.createElement('canvas');
   spaceBackdrop.width = W;
@@ -198,14 +184,13 @@
     bgGrad.addColorStop(1, '#120826');
     sctx.fillStyle = bgGrad;
     sctx.fillRect(0, 0, W, H);
-
     [
-      [90, 75, 110, 'rgba(88, 28, 135, 0.28)'],
-      [210, 145, 130, 'rgba(30, 58, 138, 0.26)'],
-      [320, 65, 95, 'rgba(157, 23, 77, 0.22)'],
-      [150, 190, 90, 'rgba(13, 148, 136, 0.16)']
+      [270, 225, 330, 'rgba(88, 28, 135, 0.28)'],
+      [630, 435, 390, 'rgba(30, 58, 138, 0.26)'],
+      [960, 195, 285, 'rgba(157, 23, 77, 0.22)'],
+      [450, 570, 270, 'rgba(13, 148, 136, 0.16)']
     ].forEach(function (b) {
-      const g = sctx.createRadialGradient(b[0], b[1], 4, b[0], b[1], b[2]);
+      const g = sctx.createRadialGradient(b[0], b[1], 12, b[0], b[1], b[2]);
       g.addColorStop(0, b[3]);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       sctx.fillStyle = g;
@@ -216,347 +201,432 @@
   function drawSpace(t) {
     ctx.drawImage(spaceBackdrop, 0, 0);
 
-    for (let i = 0; i < 6; i++) {
-      const dx = ((i * 85 - t * 0.18) % (W + 120) + W + 120) % (W + 120) - 60;
-      const dy = 35 + i * 32 + Math.sin(t * 0.02 + i) * 8;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(139, 92, 246, 0.09)' : 'rgba(56, 189, 248, 0.08)';
-      ctx.fillRect(Math.floor(dx), Math.floor(dy), 68, 10);
-    }
-
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
-      const speed = s.layer === 0 ? 0.08 : (s.layer === 1 ? 0.24 : 0.5);
+      const speed = s.layer === 0 ? 0.25 : (s.layer === 1 ? 0.7 : 1.4);
       const sx = (s.x - t * speed + W * 20) % W;
       const tw = Math.sin(t * 0.14 + s.p);
       if (tw > -0.35) {
-        const sz = s.layer === 2 ? 2 : 1;
+        const sz = s.layer === 2 ? 3 : 2;
         px(sx, s.y, sz, sz, s.col);
-        if (i % 13 === 0 && tw > 0.55) {
-          px(sx - 2, s.y, 6, 1, 'rgba(255,255,255,0.55)');
-          px(sx, s.y - 2, 1, 6, 'rgba(255,255,255,0.55)');
+        if (i % 15 === 0 && tw > 0.55) {
+          px(sx - 5, s.y + 1, 13, 1, 'rgba(255,255,255,0.55)');
+          px(sx + 1, s.y - 5, 1, 13, 'rgba(255,255,255,0.55)');
         }
       }
     }
 
-    const pulX = 86, pulY = 58;
-    const pulGlow = ctx.createRadialGradient(pulX, pulY, 2, pulX, pulY, 26);
+    // Binary Pulsar
+    const pulX = 258, pulY = 174;
+    const pulGlow = ctx.createRadialGradient(pulX, pulY, 4, pulX, pulY, 75);
     pulGlow.addColorStop(0, 'rgba(103, 232, 249, 0.55)');
     pulGlow.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = pulGlow;
-    ctx.fillRect(pulX - 28, pulY - 28, 56, 56);
-    px(pulX - 2, pulY - 2, 4, 4, '#ecfeff');
-    const rayLen = 10 + Math.floor(Math.sin(t * 0.2) * 4);
-    px(pulX - rayLen, pulY, rayLen * 2, 1, 'rgba(165, 243, 252, 0.65)');
-    px(pulX, pulY - rayLen, 1, rayLen * 2, 'rgba(165, 243, 252, 0.65)');
+    ctx.fillRect(pulX - 80, pulY - 80, 160, 160);
+    ctx.fillStyle = '#ecfeff';
+    ctx.beginPath();
+    ctx.arc(pulX, pulY, 5, 0, Math.PI * 2);
+    ctx.fill();
+    const rayLen = 28 + Math.floor(Math.sin(t * 0.2) * 12);
+    px(pulX - rayLen, pulY - 1, rayLen * 2, 2, 'rgba(165, 243, 252, 0.65)');
+    px(pulX - 1, pulY - rayLen, 2, rayLen * 2, 'rgba(165, 243, 252, 0.65)');
 
-    const px0 = 296, py0 = 112, r = 40;
-    const pHalo = ctx.createRadialGradient(px0 - 8, py0 - 8, r * 0.7, px0, py0, r * 1.45);
-    pHalo.addColorStop(0, 'rgba(167, 139, 250, 0.26)');
+    // Large Ringed Gas Giant (1280x720 smooth vector/pixel hybrid)
+    const px0 = 888, py0 = 336, r = 118;
+    const pHalo = ctx.createRadialGradient(px0 - 24, py0 - 24, r * 0.7, px0, py0, r * 1.45);
+    pHalo.addColorStop(0, 'rgba(167, 139, 250, 0.28)');
     pHalo.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = pHalo;
-    ctx.fillRect(px0 - 65, py0 - 65, 130, 130);
+    ctx.fillRect(px0 - 190, py0 - 190, 380, 380);
 
     const m1A = t * 0.032;
-    const m1x = px0 + Math.cos(m1A) * 76;
-    const m1y = py0 + Math.sin(m1A) * 18;
+    const m1x = px0 + Math.cos(m1A) * 225;
+    const m1y = py0 + Math.sin(m1A) * 52;
     if (Math.sin(m1A) < 0) {
-      px(m1x - 4, m1y - 4, 8, 8, '#64748b');
-      px(m1x - 3, m1y - 3, 5, 5, '#cbd5e1');
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath(); ctx.arc(m1x, m1y, 11, 0, Math.PI * 2); ctx.fill();
     }
 
-    for (let deg = 180; deg < 360; deg += 2) {
-      const rad = (deg * Math.PI) / 180;
-      for (let band = 0; band < 3; band++) {
-        const rr = 54 + band * 6;
-        const rx = px0 + Math.cos(rad) * rr;
-        const ry = py0 + Math.sin(rad) * (rr * 0.26) + Math.cos(rad) * 12;
-        px(rx, ry, 2, 2, band === 1 ? '#ddd6fe' : '#8b5cf6');
-      }
+    // Back Rings
+    ctx.save();
+    ctx.translate(px0, py0);
+    ctx.rotate(0.24);
+    for (let b = 0; b < 3; b++) {
+      ctx.strokeStyle = b === 1 ? 'rgba(221, 214, 254, 0.8)' : 'rgba(139, 92, 246, 0.65)';
+      ctx.lineWidth = b === 1 ? 6 : 4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 165 + b * 18, 42 + b * 5, 0, Math.PI, Math.PI * 2);
+      ctx.stroke();
     }
+    ctx.restore();
 
-    for (let y = -r; y <= r; y++) {
-      const hw = Math.floor(Math.sqrt(r * r - y * y));
-      const wave = Math.sin(y * 0.22 + t * 0.02);
-      let col = '#6d28d9';
-      if (y < -22) col = '#c4b5fd';
-      else if (wave > 0.35) col = '#a78bfa';
-      else if (wave < -0.35) col = '#5b21b6';
-      else if (y > 16) col = '#7e22ce';
+    // Planet Sphere with banded gradient + crescent shadow
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(px0, py0, r, 0, Math.PI * 2);
+    ctx.clip();
+    const pGrad = ctx.createLinearGradient(px0, py0 - r, px0, py0 + r);
+    pGrad.addColorStop(0, '#c4b5fd');
+    pGrad.addColorStop(0.3, '#7c3aed');
+    pGrad.addColorStop(0.55, '#5b21b6');
+    pGrad.addColorStop(0.8, '#7e22ce');
+    pGrad.addColorStop(1, '#3b0764');
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(px0 - r, py0 - r, r * 2, r * 2);
 
-      px(px0 - hw, py0 + y, hw * 2, 1, col);
-      const litEdge = Math.floor(hw * 0.35 - (y * 0.18));
-      if (litEdge < hw) {
-        px(px0 + Math.max(-hw, litEdge), py0 + y, hw - Math.max(-hw, litEdge), 1, '#1a0c38');
-      }
+    // Great Storm Eye
+    const eyeX = px0 - 44 + Math.sin(t * 0.015) * 12;
+    ctx.fillStyle = '#f472b6';
+    ctx.beginPath(); ctx.ellipse(eyeX, py0 + 22, 16, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fbcfe8';
+    ctx.beginPath(); ctx.ellipse(eyeX, py0 + 22, 8, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Crescent Shadow
+    const shGrad = ctx.createRadialGradient(px0 - 52, py0 - 48, r * 0.45, px0 - 20, py0 - 20, r * 1.15);
+    shGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    shGrad.addColorStop(0.65, 'rgba(15, 6, 36, 0.45)');
+    shGrad.addColorStop(1, 'rgba(10, 4, 26, 0.92)');
+    ctx.fillStyle = shGrad;
+    ctx.fillRect(px0 - r, py0 - r, r * 2, r * 2);
+    ctx.restore();
+
+    // Front Rings
+    ctx.save();
+    ctx.translate(px0, py0);
+    ctx.rotate(0.24);
+    for (let b = 0; b < 3; b++) {
+      ctx.strokeStyle = b === 1 ? 'rgba(245, 243, 255, 0.9)' : 'rgba(167, 139, 250, 0.75)';
+      ctx.lineWidth = b === 1 ? 6 : 4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 165 + b * 18, 42 + b * 5, 0, 0, Math.PI);
+      ctx.stroke();
     }
-    const eyeX = px0 - 16 + Math.sin(t * 0.015) * 4;
-    px(eyeX, py0 + 8, 10, 5, '#f472b6');
-    px(eyeX + 2, py0 + 9, 6, 3, '#fbcfe8');
-
-    for (let deg = 0; deg <= 180; deg += 2) {
-      const rad = (deg * Math.PI) / 180;
-      for (let band = 0; band < 3; band++) {
-        const rr = 54 + band * 6;
-        const rx = px0 + Math.cos(rad) * rr;
-        const ry = py0 + Math.sin(rad) * (rr * 0.26) + Math.cos(rad) * 12;
-        px(rx, ry, 2, 2, band === 1 ? '#f5f3ff' : '#a78bfa');
-      }
-    }
+    ctx.restore();
 
     if (Math.sin(m1A) >= 0) {
-      px(m1x - 4, m1y - 4, 8, 8, '#94a3b8');
-      px(m1x - 3, m1y - 3, 5, 5, '#f8fafc');
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath(); ctx.arc(m1x, m1y, 11, 0, Math.PI * 2); ctx.fill();
     }
     const m2A = -t * 0.048 + 1.8;
-    const m2x = px0 + Math.cos(m2A) * 58;
-    const m2y = py0 + Math.sin(m2A) * 24;
+    const m2x = px0 + Math.cos(m2A) * 172;
+    const m2y = py0 + Math.sin(m2A) * 70;
     if (Math.sin(m2A) >= 0 || Math.abs(m2x - px0) > r) {
-      px(m2x - 3, m2y - 3, 6, 6, '#f59e0b');
-      px(m2x - 2, m2y - 2, 3, 3, '#fef08a');
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath(); ctx.arc(m2x, m2y, 8, 0, Math.PI * 2); ctx.fill();
     }
 
-    const stX = (t * 0.38) % (W + 90) - 45;
-    const stY = 38 + Math.sin(t * 0.04) * 4;
-    px(stX, stY, 22, 4, '#94a3b8');
-    px(stX + 8, stY - 5, 6, 14, '#cbd5e1');
-    px(stX + 2, stY - 9, 3, 22, '#0284c7');
-    px(stX + 17, stY - 9, 3, 22, '#0284c7');
-    if (t % 12 < 5) px(stX + 10, stY - 7, 2, 2, '#fb7185');
+    // Space Station
+    const stX = (t * 1.1) % (W + 240) - 120;
+    const stY = 114 + Math.sin(t * 0.04) * 10;
+    px(stX, stY, 54, 10, '#94a3b8');
+    px(stX + 20, stY - 12, 14, 34, '#cbd5e1');
+    px(stX + 6, stY - 24, 8, 58, '#0284c7');
+    px(stX + 40, stY - 24, 8, 58, '#0284c7');
+    if (Math.floor(t) % 12 < 5) px(stX + 25, stY - 16, 4, 4, '#fb7185');
 
+    // Spaceship Squadron
     const shipCycle = t % 190;
     if (shipCycle < 140) {
-      const shX = -35 + shipCycle * 3.8;
-      const shY = 176 + Math.sin(shipCycle * 0.09) * 6;
-      px(shX - 16, shY + 2, 16, 2, t % 2 ? '#22d3ee' : '#38bdf8');
-      px(shX, shY, 16, 5, '#f8fafc');
-      px(shX + 5, shY - 2, 6, 2, '#38bdf8');
-      px(shX + 16, shY + 2, 4, 2, '#cbd5e1');
-      px(shX - 24, shY - 11, 10, 1, '#38bdf8');
-      px(shX - 14, shY - 12, 10, 3, '#cbd5e1');
+      const shX = -100 + shipCycle * 11.4;
+      const shY = 528 + Math.sin(shipCycle * 0.09) * 18;
+      px(shX - 48, shY + 5, 48, 4, Math.floor(t) % 2 ? '#22d3ee' : '#38bdf8');
+      px(shX, shY, 44, 12, '#f8fafc');
+      px(shX + 14, shY - 5, 16, 5, '#38bdf8');
+      px(shX + 44, shY + 4, 10, 5, '#cbd5e1');
     }
 
+    // Comet
     const cometCycle = (t + 65) % 140;
     if (cometCycle < 65) {
-      const cx = W - cometCycle * 7.2;
-      const cy = 20 + cometCycle * 1.5;
-      px(cx, cy, 4, 3, '#ffffff');
-      px(cx + 4, cy - 1, 10, 2, '#7dd3fc');
-      px(cx + 14, cy - 2, 14, 1, '#a78bfa');
-    }
-
-    for (let i = 0; i < asteroids.length; i++) {
-      const a = asteroids[i];
-      a.x = (a.x - a.sp + W) % W;
-      px(a.x, a.y, a.size, a.size, '#334155');
-      px(a.x, a.y, Math.max(1, a.size - 1), Math.max(1, a.size - 1), '#64748b');
+      const cx = W - cometCycle * 22;
+      const cy = 60 + cometCycle * 4.5;
+      px(cx, cy, 8, 6, '#ffffff');
+      px(cx + 8, cy - 2, 28, 4, '#7dd3fc');
+      px(cx + 36, cy - 4, 40, 2, '#a78bfa');
     }
   }
 
   // =========================================================================
-  // 2. SYNTHWAVE (Complete High-Craft Refactor: Crisp 3D Grid, Cityscape, Palms, Countach)
+  // 2. SYNTHWAVE (OutRun / Lamborghini Arcade Style @ 1280x720!)
   // =========================================================================
-  function drawPalmTree(baseX, baseY, height, flip, sway) {
+  function drawOutrunPalm(x, y, scale) {
+    const h = 150 * scale;
+    const w = Math.max(3, 12 * scale);
     // Curved segmented trunk
-    for (let i = 0; i < height; i++) {
-      const p = i / height;
-      const curve = Math.sin(p * 1.4) * 10 * flip + p * sway;
-      const w = Math.max(2, Math.floor(5 - p * 3));
-      px(baseX + curve - w / 2, baseY - i, w, 2, '#090214');
-    }
-    const topX = baseX + Math.sin(1.4) * 10 * flip + sway;
-    const topY = baseY - height;
-    // 6 graceful arcing fronds
-    const fronds = [
-      [-1, -0.4, 26], [1, -0.4, 26],
-      [-1, 0.15, 30], [1, 0.15, 30],
-      [-0.7, -0.8, 20], [0.7, -0.8, 20]
-    ];
     ctx.fillStyle = '#090214';
-    fronds.forEach(function (f) {
-      const dir = f[0], lift = f[1], len = f[2];
-      for (let s = 0; s < len; s += 2) {
-        const p = s / len;
-        const fx = topX + dir * s;
-        const fy = topY + lift * s + p * p * 12;
-        const leafH = Math.max(1, Math.floor((1 - p) * 4));
-        ctx.fillRect(Math.floor(fx), Math.floor(fy), 2, leafH);
-      }
+    for (let i = 0; i < 10; i++) {
+      const p = i / 10;
+      const segY = y - p * h;
+      const segX = x + Math.sin(p * 1.4) * 14 * scale;
+      ctx.fillRect(segX - w / 2, segY - h / 10, w, h / 10 + 1);
+    }
+    const topX = x + Math.sin(1.4) * 14 * scale;
+    const topY = y - h;
+    // 6 sweeping palm fronds
+    const dirs = [[-1, -0.35, 64], [1, -0.35, 64], [-1, 0.15, 72], [1, 0.15, 72], [-0.65, -0.8, 48], [0.65, -0.8, 48]];
+    ctx.fillStyle = '#070112';
+    dirs.forEach(function (d) {
+      ctx.beginPath();
+      ctx.moveTo(topX, topY);
+      const ex = topX + d[0] * d[2] * scale;
+      const ey = topY + d[1] * d[2] * scale + 26 * scale;
+      ctx.quadraticCurveTo(topX + d[0] * d[2] * 0.55 * scale, topY + d[1] * d[2] * 0.4 * scale - 10 * scale, ex, ey);
+      ctx.lineTo(topX + d[0] * d[2] * 0.4 * scale, topY + d[1] * d[2] * 0.4 * scale + 8 * scale);
+      ctx.closePath();
+      ctx.fill();
     });
   }
 
   function drawSynth(t) {
-    const horiz = 144;
-    const cx = W * 0.56;
+    const horiz = 408;
+    const playing = Boolean(window.__radioIsPlaying);
+    const speed = playing ? 0.055 : 0.025;
+    // Gentle road curve sway like OutRun
+    const roadCurve = Math.sin(t * 0.025) * 85;
+    const vpX = W * 0.54 + roadCurve;
 
-    // 1. Deep Retro Sunset Sky
+    // 1. Deep Sunset Sky
     const sky = ctx.createLinearGradient(0, 0, 0, horiz);
     sky.addColorStop(0, '#070114');
     sky.addColorStop(0.35, '#240548');
-    sky.addColorStop(0.7, '#7e1268');
+    sky.addColorStop(0.72, '#831843');
     sky.addColorStop(0.92, '#e11d48');
     sky.addColorStop(1, '#fb923c');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, horiz);
 
-    // Stars in upper sky
-    for (let i = 0; i < 45; i++) {
+    for (let i = 0; i < 60; i++) {
       const s = stars[i];
-      if (s.y < 76 && Math.sin(t * 0.1 + s.p) > -0.1) {
-        px(s.x, s.y, 1, 1, s.col);
-      }
+      if (s.y < 210 && Math.sin(t * 0.1 + s.p) > -0.1) px(s.x, s.y, 2, 2, s.col);
     }
 
-    // 2. Large Glowing Segmented Outrun Sun
-    const sunR = 54;
-    const sunY = horiz - 34;
-    const sunGlow = ctx.createRadialGradient(cx, sunY, sunR * 0.5, cx, sunY, sunR * 1.9);
+    // 2. Large Glowing OutRun Sun
+    const sunX = W * 0.54 + roadCurve * 0.25;
+    const sunY = horiz - 96;
+    const sunR = 148;
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, sunR * 0.5, sunX, sunY, sunR * 1.85);
     sunGlow.addColorStop(0, 'rgba(251, 146, 60, 0.52)');
-    sunGlow.addColorStop(0.5, 'rgba(225, 29, 72, 0.24)');
+    sunGlow.addColorStop(0.5, 'rgba(225, 29, 72, 0.22)');
     sunGlow.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = sunGlow;
-    ctx.fillRect(cx - 110, sunY - 110, 220, 220);
+    ctx.fillRect(sunX - 280, sunY - 280, 560, 560);
 
-    for (let y = -sunR; y <= sunR; y++) {
-      if (sunY + y >= horiz) continue;
-      // Classic horizontal scanline cutouts in lower half
-      if (y > 4 && (y % 7 === 0 || (y > 20 && y % 7 === 1))) continue;
-      const hw = Math.floor(Math.sqrt(sunR * sunR - y * y));
-      const p = (y + sunR) / (sunR * 2);
-      const col = p < 0.35 ? '#fef08a' : (p < 0.58 ? '#fb923c' : (p < 0.8 ? '#f43f5e' : '#db2777'));
-      px(cx - hw, sunY + y, hw * 2, 1, col);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+    ctx.clip();
+    const sGrad = ctx.createLinearGradient(0, sunY - sunR, 0, sunY + sunR);
+    sGrad.addColorStop(0, '#fef08a');
+    sGrad.addColorStop(0.45, '#fb923c');
+    sGrad.addColorStop(0.78, '#f43f5e');
+    sGrad.addColorStop(1, '#db2777');
+    ctx.fillStyle = sGrad;
+    ctx.fillRect(sunX - sunR, sunY - sunR, sunR * 2, sunR * 2);
+    // Horizontal scanline cutouts
+    ctx.fillStyle = '#831843';
+    for (let cut = 18; cut < sunR; cut += 18) {
+      ctx.fillRect(sunX - sunR, sunY + cut, sunR * 2, Math.floor(2 + cut * 0.05));
     }
+    ctx.restore();
 
-    // 3. Layered Shaded Mountains with Neon Rim-Lighting
+    // 3. Layered Mountain Ridge + City Silhouette
+    const mPts = [[0, 355], [110, 275], [220, 335], [360, 245], [500, 335], [640, 375], [840, 365], [980, 258], [1120, 325], [1220, 275], [W, 340]];
     ctx.beginPath();
     ctx.moveTo(0, horiz);
-    const peaks = [
-      [0, 124], [38, 98], [76, 118], [122, 88], [164, 114],
-      [205, 128], [278, 126], [326, 92], [368, 114], [404, 96], [W, 120]
-    ];
-    peaks.forEach(function (pt) { ctx.lineTo(pt[0], pt[1]); });
+    mPts.forEach(function (pt) { ctx.lineTo(pt[0], pt[1]); });
     ctx.lineTo(W, horiz);
     ctx.closePath();
-    const mGrad = ctx.createLinearGradient(0, 88, 0, horiz);
+    const mGrad = ctx.createLinearGradient(0, 245, 0, horiz);
     mGrad.addColorStop(0, '#3b0764');
-    mGrad.addColorStop(1, '#120329');
+    mGrad.addColorStop(1, '#110326');
     ctx.fillStyle = mGrad;
     ctx.fill();
-
-    // Neon rim along mountain crest
     ctx.strokeStyle = '#e879f9';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    peaks.forEach(function (pt, idx) {
-      if (idx === 0) ctx.moveTo(pt[0], pt[1]);
-      else ctx.lineTo(pt[0], pt[1]);
-    });
+    mPts.forEach(function (pt, idx) { if (idx === 0) ctx.moveTo(pt[0], pt[1]); else ctx.lineTo(pt[0], pt[1]); });
     ctx.stroke();
 
-    // 4. Distant Cyberpunk City Skyline along horizon
-    for (let bx = 10; bx < W - 10; bx += 14) {
-      if (Math.abs(bx - cx) < 44) continue; // keep sun valley open
-      const bh = 8 + Math.floor(rand(bx * 3) * 18);
-      px(bx, horiz - bh, 11, bh, '#0b031c');
-      if (rand(bx * 7) > 0.35) {
-        px(bx + 2, horiz - bh + 3, 2, 2, '#22d3ee');
-        px(bx + 6, horiz - bh + 7, 2, 2, '#f472b6');
-      }
-    }
-
-    // 5. Crisp 3D Perspective Neon Grid (true vector lines -> zero jagged dots!)
+    // 4. Synthwave Neon Grid Plain (Ground)
     const floorGrad = ctx.createLinearGradient(0, horiz, 0, H);
-    floorGrad.addColorStop(0, '#1a0638');
-    floorGrad.addColorStop(0.25, '#0b021d');
+    floorGrad.addColorStop(0, '#1e0640');
+    floorGrad.addColorStop(0.35, '#0b021d');
     floorGrad.addColorStop(1, '#04010a');
     ctx.fillStyle = floorGrad;
     ctx.fillRect(0, horiz, W, H - horiz);
 
-    // Horizon glow line
-    px(0, horiz, W, 2, '#22d3ee');
-
-    // Radial perspective lines
-    ctx.strokeStyle = 'rgba(236, 72, 153, 0.55)';
-    ctx.lineWidth = 1;
-    for (let i = -14; i <= 14; i++) {
+    ctx.strokeStyle = 'rgba(236, 72, 153, 0.45)';
+    ctx.lineWidth = 1.5;
+    for (let i = -16; i <= 16; i++) {
       ctx.beginPath();
-      ctx.moveTo(cx + i * 10, horiz);
-      ctx.lineTo(cx + i * 52, H);
+      ctx.moveTo(vpX + i * 26, horiz);
+      ctx.lineTo(vpX + i * 160, H);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 14; i++) {
+      const p = ((i + (t * speed * 2.2) % 1) / 14);
+      const gy = horiz + Math.pow(p, 2.2) * (H - horiz);
+      ctx.strokeStyle = 'rgba(34, 211, 238, ' + (0.2 + p * 0.55).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(W, gy);
       ctx.stroke();
     }
 
-    // Scrolling horizontal grid lines
-    const speed = Boolean(window.__radioIsPlaying) ? 0.14 : 0.06;
-    for (let i = 0; i < 12; i++) {
-      const p = ((i + (t * speed) % 1) / 12);
-      const gy = horiz + Math.pow(p, 2.1) * (H - horiz);
-      ctx.strokeStyle = 'rgba(34, 211, 238, ' + (0.25 + p * 0.65).toFixed(2) + ')';
+    // 5. Pseudo-3D OutRun Asphalt Highway + Scrolling Curbs & Center Stripes
+    const roadTopW = 36;
+    const roadBotW = 540;
+    const playerX = W * 0.54; // car stays anchored near center-right, road curves smoothly
+    const strips = 48;
+    for (let s = 0; s < strips; s++) {
+      const p1 = s / strips;
+      const p2 = (s + 1) / strips;
+      const y1 = horiz + Math.pow(p1, 2.1) * (H - horiz);
+      const y2 = horiz + Math.pow(p2, 2.1) * (H - horiz);
+
+      const cx1 = playerX + (vpX - playerX) * (1 - p1);
+      const cx2 = playerX + (vpX - playerX) * (1 - p2);
+      const w1 = roadTopW + (roadBotW - roadTopW) * p1;
+      const w2 = roadTopW + (roadBotW - roadTopW) * p2;
+
+      const phase = Math.floor((s + (t * speed * 28)) % 4);
+      const curbCol = phase < 2 ? '#f43f5e' : '#f8fafc';
+      const roadCol = phase < 2 ? '#141126' : '#1b1733';
+
+      // Road asphalt
+      ctx.fillStyle = roadCol;
       ctx.beginPath();
-      ctx.moveTo(0, Math.floor(gy) + 0.5);
-      ctx.lineTo(W, Math.floor(gy) + 0.5);
-      ctx.stroke();
+      ctx.moveTo(cx1 - w1, y1); ctx.lineTo(cx1 + w1, y1);
+      ctx.lineTo(cx2 + w2, y2); ctx.lineTo(cx2 - w2, y2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Shoulder curbs (left & right)
+      const cw1 = Math.max(2, w1 * 0.08);
+      const cw2 = Math.max(3, w2 * 0.08);
+      ctx.fillStyle = curbCol;
+      ctx.beginPath();
+      ctx.moveTo(cx1 - w1 - cw1, y1); ctx.lineTo(cx1 - w1, y1);
+      ctx.lineTo(cx2 - w2, y2); ctx.lineTo(cx2 - w2 - cw2, y2);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(cx1 + w1, y1); ctx.lineTo(cx1 + w1 + cw1, y1);
+      ctx.lineTo(cx2 + w2 + cw2, y2); ctx.lineTo(cx2 + w2, y2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Dashed yellow/cyan center lane stripe
+      if (phase < 2) {
+        const lw1 = Math.max(1, w1 * 0.025);
+        const lw2 = Math.max(2, w2 * 0.025);
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(cx1 - lw1, y1); ctx.lineTo(cx1 + lw1, y1);
+        ctx.lineTo(cx2 + lw2, y2); ctx.lineTo(cx2 - lw2, y2);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
 
-    // 6. Swaying Curved Palm Trees on Left & Right
-    const sway = Math.sin(t * 0.06) * 2.5;
-    drawPalmTree(34, 188, 74, 1, sway);
-    drawPalmTree(398, 194, 86, -1, -sway);
+    // 6. Rushing 3D Palm Trees along BOTH sides of the highway (far -> near)
+    const palmCount = 7;
+    const palmSlots = [];
+    for (let i = 0; i < palmCount; i++) {
+      const z = ((i / palmCount) + (t * speed * 1.15)) % 1;
+      palmSlots.push(z);
+    }
+    palmSlots.sort(function (a, b) { return a - b; }); // draw far-to-near
+    palmSlots.forEach(function (p) {
+      const py = horiz + Math.pow(p, 2.1) * (H - horiz);
+      const roadC = playerX + (vpX - playerX) * (1 - p);
+      const roadW = roadTopW + (roadBotW - roadTopW) * p;
+      const sc = 0.18 + p * 1.45;
+      drawOutrunPalm(roadC - roadW - 42 * sc, py + 6, sc);
+      drawOutrunPalm(roadC + roadW + 42 * sc, py + 6, sc);
+    });
 
-    // 7. Detailed Retro Sports Car (Countach/DeLorean) cruising down the neon grid
-    const carX = cx + Math.sin(t * 0.04) * 32;
-    const carY = 194 + Math.sin(t * 0.25) * 1;
-    // Underglow reflection
-    const cGlow = ctx.createRadialGradient(carX, carY + 8, 4, carX, carY + 8, 34);
-    cGlow.addColorStop(0, 'rgba(34, 211, 238, 0.45)');
+    // 7. Sleek Lamborghini / OutRun Supercar cruising on the highway
+    const steer = Math.sin(t * 0.05) * 28;
+    const carX = playerX + steer;
+    const carY = 598 + Math.sin(t * 0.3) * 2;
+
+    // Underglow
+    const cGlow = ctx.createRadialGradient(carX, carY + 24, 12, carX, carY + 24, 110);
+    cGlow.addColorStop(0, 'rgba(34, 211, 238, 0.5)');
     cGlow.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = cGlow;
-    ctx.fillRect(carX - 36, carY - 4, 72, 24);
+    ctx.fillRect(carX - 115, carY - 10, 230, 68);
 
-    // Tires
-    px(carX - 24, carY + 5, 8, 6, '#05050a');
-    px(carX + 16, carY + 5, 8, 6, '#05050a');
-    // Lower body
-    px(carX - 26, carY - 2, 52, 8, '#1e1b4b');
-    px(carX - 24, carY - 3, 48, 2, '#4338ca');
-    // Angled cabin + rear louvers
-    px(carX - 18, carY - 9, 36, 7, '#312e81');
-    px(carX - 14, carY - 8, 28, 4, '#0f172a');
-    px(carX - 12, carY - 7, 24, 1, '#22d3ee');
-    px(carX - 12, carY - 5, 24, 1, '#22d3ee');
-    // Rear wing
-    px(carX - 24, carY - 7, 48, 2, '#6366f1');
-    // Glowing neon tail lights
-    px(carX - 23, carY, 12, 3, '#f43f5e');
-    px(carX + 11, carY, 12, 3, '#f43f5e');
-    px(carX - 21, carY + 1, 8, 1, '#fecdd3');
-    px(carX + 13, carY + 1, 8, 1, '#fecdd3');
-    px(carX - 6, carY + 1, 12, 3, '#e2e8f0');
+    // Wide rear tires
+    px(carX - 78, carY + 12, 24, 22, '#040408');
+    px(carX + 54, carY + 12, 24, 22, '#040408');
+    // Wedge chassis
+    ctx.fillStyle = '#1e1b4b';
+    ctx.beginPath();
+    ctx.moveTo(carX - 84, carY + 18);
+    ctx.lineTo(carX + 84, carY + 18);
+    ctx.lineTo(carX + 74, carY - 8);
+    ctx.lineTo(carX - 74, carY - 8);
+    ctx.closePath();
+    ctx.fill();
+    // Cabin & louvers
+    ctx.fillStyle = '#312e81';
+    ctx.beginPath();
+    ctx.moveTo(carX - 56, carY - 8);
+    ctx.lineTo(carX + 56, carY - 8);
+    ctx.lineTo(carX + 42, carY - 28);
+    ctx.lineTo(carX - 42, carY - 28);
+    ctx.closePath();
+    ctx.fill();
+    // Rear louver vents
+    for (let l = 0; l < 4; l++) px(carX - 38, carY - 24 + l * 4, 76, 2, '#22d3ee');
+    // Iconic Countach Rear Wing
+    px(carX - 78, carY - 24, 156, 5, '#6366f1');
+    px(carX - 66, carY - 19, 6, 12, '#4338ca');
+    px(carX + 60, carY - 19, 6, 12, '#4338ca');
+    // Glowing Neon Tail Lights & Exhaust
+    px(carX - 72, carY - 2, 34, 8, '#f43f5e');
+    px(carX + 38, carY - 2, 34, 8, '#f43f5e');
+    px(carX - 68, carY, 26, 4, '#fecdd3');
+    px(carX + 42, carY, 26, 4, '#fecdd3');
+    px(carX - 18, carY + 2, 36, 8, '#e2e8f0');
+    if (playing && Math.floor(t) % 4 < 2) {
+      px(carX - 58, carY + 18, 10, 4, '#38bdf8');
+      px(carX + 48, carY + 18, 10, 4, '#38bdf8');
+    }
   }
 
   // =========================================================================
-  // 3. COZY MOUNTAIN CABIN (Complete Refactor: Live IP Weather & Season!)
+  // 3. COZY MOUNTAIN CABIN (1280x720 High-Detail Alpine Chalet + Real Moon + IP Season)
   // =========================================================================
-  function drawCabinTree(tx, ty, h, season, isNight) {
-    const trunkCol = isNight ? '#1c120d' : '#3f271c';
-    px(tx - 2, ty - 8, 4, 10, trunkCol);
-
+  function drawAlpineTree(tx, ty, h, season, isNight) {
+    px(tx - 5, ty - 22, 10, 26, isNight ? '#1c120d' : '#3f271c');
     let cDark = '#0f3d26', cMid = '#166534', cTop = '#22c55e';
-    if (season === 'Winter') {
-      cDark = '#0f2e24'; cMid = '#14532d'; cTop = '#e2e8f0'; // snow-laden tips
-    } else if (season === 'Autumn') {
-      cDark = '#7c2d12'; cMid = '#c2410c'; cTop = '#f59e0b';
-    } else if (season === 'Spring') {
-      cDark = '#831843'; cMid = '#db2777'; cTop = '#fbcfe8'; // sakura/blossom
-    }
+    if (season === 'Winter') { cDark = '#0f2e24'; cMid = '#14532d'; cTop = '#f1f5f9'; }
+    else if (season === 'Autumn') { cDark = '#7c2d12'; cMid = '#c2410c'; cTop = '#f59e0b'; }
+    else if (season === 'Spring') { cDark = '#831843'; cMid = '#db2777'; cTop = '#fbcfe8'; }
 
-    // 3-tier pine/mountain tree silhouette
     for (let tier = 0; tier < 3; tier++) {
-      const tierY = ty - 8 - tier * Math.floor(h * 0.25);
-      const tierW = Math.floor((h * 0.55) * (1 - tier * 0.22));
-      const tierH = Math.floor(h * 0.35);
-      for (let row = 0; row < tierH; row++) {
-        const rw = Math.max(2, Math.floor((row / tierH) * tierW));
-        const col = row < 3 && season === 'Winter' ? cTop : (row < tierH * 0.5 ? cMid : cDark);
-        px(tx - rw / 2, tierY - tierH + row, rw, 1, col);
+      const base = ty - 20 - tier * h * 0.25;
+      const hw = h * 0.28 * (1 - tier * 0.22);
+      const th = h * 0.36;
+      ctx.fillStyle = tier === 2 && season === 'Winter' ? cTop : (tier === 1 ? cMid : cDark);
+      ctx.beginPath();
+      ctx.moveTo(tx, base - th);
+      ctx.lineTo(tx - hw, base);
+      ctx.lineTo(tx + hw, base);
+      ctx.closePath();
+      ctx.fill();
+      if (season === 'Winter') {
+        ctx.fillStyle = cTop;
+        ctx.beginPath();
+        ctx.moveTo(tx, base - th);
+        ctx.lineTo(tx - hw * 0.45, base - th * 0.55);
+        ctx.lineTo(tx + hw * 0.45, base - th * 0.55);
+        ctx.closePath();
+        ctx.fill();
       }
     }
   }
@@ -569,88 +639,91 @@
     const isRain = weather === 'Rain' || weather === 'Storm';
     const isSnow = weather === 'Snow' || (season === 'Winter' && !isRain && weather !== 'Clear');
 
-    // 1. Dynamic Sky by Time of Day & Weather
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, 155);
+    // 1. Sky
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, 480);
     if (weather === 'Storm') {
-      skyGrad.addColorStop(0, '#090c18');
-      skyGrad.addColorStop(1, '#1e293b');
+      skyGrad.addColorStop(0, '#090c18'); skyGrad.addColorStop(1, '#1e293b');
     } else if (isNight) {
-      skyGrad.addColorStop(0, '#040818');
-      skyGrad.addColorStop(0.55, '#0f1b3d');
-      skyGrad.addColorStop(1, '#1e2952');
+      skyGrad.addColorStop(0, '#030714'); skyGrad.addColorStop(0.55, '#0c1838'); skyGrad.addColorStop(1, '#1e2c56');
     } else if (season === 'Autumn') {
-      skyGrad.addColorStop(0, '#1e3a5f');
-      skyGrad.addColorStop(0.65, '#9a3412');
-      skyGrad.addColorStop(1, '#fdba74');
+      skyGrad.addColorStop(0, '#1e3a5f'); skyGrad.addColorStop(0.65, '#9a3412'); skyGrad.addColorStop(1, '#fdba74');
     } else if (season === 'Winter') {
-      skyGrad.addColorStop(0, '#1e293b');
-      skyGrad.addColorStop(0.6, '#475569');
-      skyGrad.addColorStop(1, '#94a3b8');
+      skyGrad.addColorStop(0, '#1e293b'); skyGrad.addColorStop(0.6, '#475569'); skyGrad.addColorStop(1, '#94a3b8');
     } else {
-      skyGrad.addColorStop(0, '#0284c7');
-      skyGrad.addColorStop(0.65, '#38bdf8');
-      skyGrad.addColorStop(1, '#bae6fd');
+      skyGrad.addColorStop(0, '#0284c7'); skyGrad.addColorStop(0.65, '#38bdf8'); skyGrad.addColorStop(1, '#bae6fd');
     }
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, 165);
+    ctx.fillRect(0, 0, W, 500);
 
-    // Storm Lightning
-    if (weather === 'Storm' && (t % 49 === 0 || t % 49 === 2)) {
-      px(0, 0, W, 150, 'rgba(248, 250, 252, 0.35)');
-      px(110, 8, 3, 42, '#fef08a');
-      px(105, 50, 8, 3, '#fef08a');
-      px(105, 53, 3, 32, '#fef08a');
-    }
-
-    // Stars & Moon / Sun
+    // Stars & Smooth Cratered Moon with Halo
     if (isNight && weather !== 'Storm') {
-      for (let i = 0; i < 42; i++) {
+      for (let i = 0; i < 65; i++) {
         const s = stars[i];
-        if (s.y < 110 && Math.sin(t * 0.1 + s.p) > 0) px(s.x, s.y, 1, 1, s.col);
+        if (s.y < 320 && Math.sin(t * 0.1 + s.p) > 0) px(s.x, s.y, 2, 2, s.col);
       }
-      // Crescent Moon
-      px(354, 22, 18, 18, '#fef08a');
-      px(360, 22, 12, 14, '#09122b');
+      const mx = 1060, my = 112, mr = 38;
+      const mGlow = ctx.createRadialGradient(mx, my, mr * 0.6, mx, my, mr * 2.8);
+      mGlow.addColorStop(0, 'rgba(254, 249, 195, 0.32)');
+      mGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = mGlow;
+      ctx.fillRect(mx - 120, my - 120, 240, 240);
+
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+      // Subtle lunar craters
+      ctx.fillStyle = 'rgba(202, 138, 4, 0.22)';
+      ctx.beginPath(); ctx.arc(mx - 12, my - 8, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx + 14, my + 10, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx - 4, my + 16, 4, 0, Math.PI * 2); ctx.fill();
     } else if (isDay && !isRain && weather !== 'Storm') {
-      px(350, 24, 22, 22, '#fde047');
-      px(354, 28, 14, 14, '#fef9c3');
+      const sx = 1050, sy = 115;
+      const sGlow = ctx.createRadialGradient(sx, sy, 18, sx, sy, 100);
+      sGlow.addColorStop(0, 'rgba(253, 224, 71, 0.45)');
+      sGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sGlow;
+      ctx.fillRect(sx - 110, sy - 110, 220, 220);
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(sx, sy, 34, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Drifting Volumetric Clouds
-    const cloudCount = (isRain || weather === 'Cloudy' || weather === 'Storm') ? 6 : 3;
+    // Clouds
+    const cloudCount = (isRain || weather === 'Cloudy' || weather === 'Storm') ? 7 : 3;
     const cCol1 = (isRain || weather === 'Storm') ? '#334155' : (isNight ? '#1e294b' : '#f1f5f9');
     const cCol2 = (isRain || weather === 'Storm') ? '#475569' : (isNight ? '#334155' : '#cbd5e1');
     for (let i = 0; i < cloudCount; i++) {
-      const cx = ((i * 96 + t * (0.18 + i * 0.04)) % (W + 100)) - 80;
-      const cy = 18 + (i % 3) * 20;
-      px(cx + 12, cy, 44, 7, cCol1);
-      px(cx, cy + 6, 68, 9, cCol2);
+      const cx = ((i * 260 + t * (0.55 + i * 0.12)) % (W + 260)) - 220;
+      const cy = 54 + (i % 3) * 58;
+      px(cx + 30, cy, 130, 18, cCol1);
+      px(cx, cy + 16, 190, 22, cCol2);
     }
 
-    // 2. Majestic Alpine Mountain Peaks (far + mid)
-    const mFarCol = isNight ? '#16203c' : '#475569';
-    const snowCap = isNight ? '#94a3b8' : '#f8fafc';
-    const mPts = [[0, 145], [52, 84], [108, 126], [174, 68], [240, 122], [308, 76], [372, 120], [W, 92]];
-    ctx.beginPath();
-    ctx.moveTo(0, 170);
-    mPts.forEach(function (pt) { ctx.lineTo(pt[0], pt[1]); });
-    ctx.lineTo(W, 170);
-    ctx.closePath();
-    ctx.fillStyle = mFarCol;
-    ctx.fill();
+    // 2. Shaded Faceted Alpine Mountain Ranges (left-lit & right-shadowed slopes!)
+    const peaks = [
+      { x: 180, y: 210, w: 280 },
+      { x: 520, y: 155, w: 340 },
+      { x: 900, y: 190, w: 320 },
+      { x: 1180, y: 235, w: 260 }
+    ];
+    const litSlope = isNight ? '#24355e' : '#64748b';
+    const darkSlope = isNight ? '#111a33' : '#334155';
+    const snowLit = isNight ? '#cbd5e1' : '#ffffff';
+    const snowDark = isNight ? '#64748b' : '#94a3b8';
 
-    // Snow caps on peaks (always in Winter/Spring/Autumn, or high peaks in Summer)
-    [mPts[1], mPts[3], mPts[5]].forEach(function (pk) {
-      ctx.beginPath();
-      ctx.moveTo(pk[0], pk[1]);
-      ctx.lineTo(pk[0] - 18, pk[1] + 22);
-      ctx.lineTo(pk[0] + 18, pk[1] + 22);
-      ctx.closePath();
-      ctx.fillStyle = snowCap;
-      ctx.fill();
+    peaks.forEach(function (pk) {
+      // Left lit face
+      ctx.fillStyle = litSlope;
+      ctx.beginPath(); ctx.moveTo(pk.x, pk.y); ctx.lineTo(pk.x - pk.w, 500); ctx.lineTo(pk.x + 24, 500); ctx.closePath(); ctx.fill();
+      // Right shadowed face
+      ctx.fillStyle = darkSlope;
+      ctx.beginPath(); ctx.moveTo(pk.x, pk.y); ctx.lineTo(pk.x + pk.w, 500); ctx.lineTo(pk.x + 12, 500); ctx.closePath(); ctx.fill();
+      // Jagged snow cap (lit + shadow)
+      ctx.fillStyle = snowLit;
+      ctx.beginPath(); ctx.moveTo(pk.x, pk.y); ctx.lineTo(pk.x - pk.w * 0.34, pk.y + 88); ctx.lineTo(pk.x - 10, pk.y + 72); ctx.lineTo(pk.x + 12, pk.y + 92); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = snowDark;
+      ctx.beginPath(); ctx.moveTo(pk.x, pk.y); ctx.lineTo(pk.x + pk.w * 0.34, pk.y + 88); ctx.lineTo(pk.x + 12, pk.y + 92); ctx.closePath(); ctx.fill();
     });
 
-    // 3. Rolling Meadow / Snowy Slope + Pine Forest
+    // 3. Rolling Alpine Meadow / Snowy Valley
     let groundCol = '#14532d', groundHi = '#166534';
     if (season === 'Winter') { groundCol = '#cbd5e1'; groundHi = '#f1f5f9'; }
     else if (season === 'Autumn') { groundCol = '#78350f'; groundHi = '#b45309'; }
@@ -658,112 +731,147 @@
     if (isNight && season !== 'Winter') { groundCol = '#092416'; groundHi = '#0f3822'; }
     else if (isNight && season === 'Winter') { groundCol = '#64748b'; groundHi = '#94a3b8'; }
 
-    for (let x = 0; x < W; x++) {
-      const gy = 158 - Math.floor(Math.sin(x * 0.018) * 10);
-      px(x, gy, 1, H - gy, groundCol);
-      px(x, gy, 1, 4, groundHi);
+    ctx.fillStyle = groundCol;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 20) {
+      ctx.lineTo(x, 476 - Math.sin(x * 0.006) * 24);
     }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
 
-    // Forest trees framing the valley
-    [28, 64, 102, 148, 376, 408].forEach(function (tx, idx) {
-      drawCabinTree(tx, 166 + (idx % 2) * 8, 42 + (idx % 3) * 10, season, isNight);
+    ctx.strokeStyle = groundHi;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 20) {
+      const y = 476 - Math.sin(x * 0.006) * 24;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // 4. Pine Trees
+    [95, 195, 310, 440, 1140, 1225].forEach(function (tx, idx) {
+      drawAlpineTree(tx, 505 + (idx % 2) * 20, 125 + (idx % 3) * 28, season, isNight);
     });
 
-    // 4. Detailed Wooden Mountain Chalet / Cabin (right-center x=230..346)
-    const cx0 = 236, cy0 = 122;
-    // Chimney + Animated Smoke
-    px(cx0 + 78, cy0 - 24, 12, 34, '#57534e');
-    for (let s = 0; s < 5; s++) {
-      const prog = ((t * 0.6 + s * 11) % 55);
-      const smX = cx0 + 82 + Math.sin(prog * 0.12) * 6 + prog * 0.25;
-      const smY = cy0 - 26 - prog;
-      const smSz = 4 + Math.floor(prog * 0.12);
-      ctx.fillStyle = 'rgba(226, 232, 240, ' + Math.max(0.08, 0.5 - prog / 110).toFixed(2) + ')';
-      ctx.fillRect(Math.floor(smX), Math.floor(smY), smSz, smSz);
+    // 5. High-Detail Swiss/Alpine Timber Chalet (x=720..1040)
+    const cx0 = 720, cy0 = 370;
+    // Stone Chimney + Smoke
+    px(cx0 + 236, cy0 - 70, 32, 95, '#57534e');
+    px(cx0 + 232, cy0 - 74, 40, 8, '#78716c');
+    for (let s = 0; s < 6; s++) {
+      const prog = ((t * 1.6 + s * 28) % 150);
+      const smX = cx0 + 248 + Math.sin(prog * 0.045) * 16 + prog * 0.25;
+      const smY = cy0 - 80 - prog;
+      const smR = 10 + prog * 0.14;
+      ctx.fillStyle = 'rgba(226, 232, 240, ' + Math.max(0.05, 0.42 - prog / 360).toFixed(2) + ')';
+      ctx.beginPath(); ctx.arc(smX, smY, smR, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Cabin log walls
-    px(cx0, cy0 + 16, 104, 50, '#5c341d');
-    for (let wy = cy0 + 20; wy < cy0 + 66; wy += 6) {
-      px(cx0, wy, 104, 1, '#3b2010');
-    }
-    // Pitched Chalet Roof + Snow/Eaves
-    for (let r = 0; r < 24; r++) {
-      const rw = 116 - r * 4;
-      const rx = cx0 - 6 + r * 2;
-      px(rx, cy0 + 16 - r, rw, 1, season === 'Winter' ? '#f8fafc' : '#451a03');
-      if (season === 'Winter' && r < 4) px(rx, cy0 + 17 - r, rw, 1, '#cbd5e1');
+    // Stone Foundation
+    px(cx0 + 12, cy0 + 150, 296, 30, '#44403c');
+    // Timber Chalet Body + Horizontal Logs
+    px(cx0 + 16, cy0 + 48, 288, 104, '#5c341d');
+    for (let ly = cy0 + 56; ly < cy0 + 150; ly += 12) px(cx0 + 16, ly, 288, 2, '#3b2010');
+    // Vertical timber corner posts & porch deck
+    px(cx0 + 16, cy0 + 48, 12, 104, '#3b2010');
+    px(cx0 + 292, cy0 + 48, 12, 104, '#3b2010');
+    px(cx0, cy0 + 178, 320, 10, '#451a03'); // porch deck
+    px(cx0 + 132, cy0 + 188, 56, 8, '#57534e'); // stone step
+
+    // Steep Pitched Chalet Roof + Eaves + Snow Layer
+    ctx.fillStyle = '#3b180c';
+    ctx.beginPath();
+    ctx.moveTo(cx0 + 160, cy0 - 38);
+    ctx.lineTo(cx0 - 20, cy0 + 58);
+    ctx.lineTo(cx0 + 340, cy0 + 58);
+    ctx.closePath();
+    ctx.fill();
+    if (season === 'Winter') {
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(cx0 + 160, cy0 - 42);
+      ctx.lineTo(cx0 - 22, cy0 + 54);
+      ctx.lineTo(cx0 - 12, cy0 + 62);
+      ctx.lineTo(cx0 + 160, cy0 - 26);
+      ctx.lineTo(cx0 + 332, cy0 + 62);
+      ctx.lineTo(cx0 + 342, cy0 + 54);
+      ctx.closePath();
+      ctx.fill();
     }
 
-    // Warm Glowing Cabin Windows + Door + Porch Lantern
-    const winFlicker = (t % 16 < 4) ? '#fde047' : '#fbbf24';
-    const glowSpill = ctx.createRadialGradient(cx0 + 52, cy0 + 46, 8, cx0 + 52, cy0 + 46, 78);
-    glowSpill.addColorStop(0, isNight ? 'rgba(251, 191, 36, 0.42)' : 'rgba(251, 191, 36, 0.18)');
-    glowSpill.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glowSpill;
-    ctx.fillRect(cx0 - 30, cy0, 170, 120);
+    // Warm Golden Window Glow Spill
+    const winFlicker = (t % 18 < 4) ? '#fef08a' : '#fbbf24';
+    const wGlow = ctx.createRadialGradient(cx0 + 160, cy0 + 120, 20, cx0 + 160, cy0 + 120, 220);
+    wGlow.addColorStop(0, isNight ? 'rgba(251, 191, 36, 0.36)' : 'rgba(251, 191, 36, 0.14)');
+    wGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = wGlow;
+    ctx.fillRect(cx0 - 80, cy0, 480, 320);
 
-    // Left & Right Paned Windows
-    [cx0 + 14, cx0 + 70].forEach(function (wx) {
-      px(wx - 1, cy0 + 28, 20, 18, '#29150b');
-      px(wx, cy0 + 29, 18, 16, winFlicker);
-      px(wx + 8, cy0 + 29, 2, 16, '#29150b');
-      px(wx, cy0 + 36, 18, 2, '#29150b');
+    // Attic Window + Left & Right Multi-Pane Windows
+    [
+      [cx0 + 142, cy0 + 2, 36, 30],
+      [cx0 + 44, cy0 + 76, 56, 48],
+      [cx0 + 220, cy0 + 76, 56, 48]
+    ].forEach(function (w) {
+      px(w[0] - 4, w[1] - 4, w[2] + 8, w[3] + 8, '#29150b');
+      px(w[0], w[1], w[2], w[3], winFlicker);
+      px(w[0] + w[2] / 2 - 2, w[1], 4, w[3], '#29150b');
+      px(w[0], w[1] + w[3] / 2 - 2, w[2], 4, '#29150b');
+      if (season === 'Winter') px(w[0] - 6, w[1] + w[3] + 2, w[2] + 12, 5, '#f8fafc');
     });
-    // Wooden Door + Porch Lantern
-    px(cx0 + 44, cy0 + 36, 16, 30, '#361c0e');
-    px(cx0 + 47, cy0 + 40, 10, 8, '#f59e0b');
-    px(cx0 + 38, cy0 + 36, 4, 6, '#fef08a'); // lantern
 
-    // 5. Season / Weather Atmospheric Particles across the mountain valley
+    // Timber Door + Hanging Porch Lantern
+    px(cx0 + 136, cy0 + 92, 48, 86, '#361c0e');
+    px(cx0 + 144, cy0 + 102, 32, 26, '#f59e0b');
+    px(cx0 + 116, cy0 + 98, 10, 14, '#fef08a');
+
+    // 6. Season / Weather Atmospheric Particles
     if (isRain) {
       particles.forEach(function (p) {
-        p.y = (p.y + p.sp * 3.5) % H;
-        p.x = (p.x - 1.5 + W) % W;
-        px(p.x, p.y, 1, 6, '#7dd3fc');
+        p.y = (p.y + p.sp * 4.5) % H;
+        p.x = (p.x - 3 + W) % W;
+        px(p.x, p.y, 2, 14, '#7dd3fc');
       });
     } else if (isSnow) {
       particles.forEach(function (p) {
-        p.y = (p.y + p.sp * 0.65) % H;
-        const sx = (p.x + Math.sin(t * 0.05 + p.p) * 5 + W) % W;
+        p.y = (p.y + p.sp * 0.9) % H;
+        const sx = (p.x + Math.sin(t * 0.05 + p.p) * 14 + W) % W;
         px(sx, p.y, p.sz, p.sz, '#f8fafc');
       });
     } else if (season === 'Autumn') {
-      particles.slice(0, 32).forEach(function (p, idx) {
-        p.y = (p.y + p.sp * 0.55) % H;
-        const lx = (p.x + Math.sin(t * 0.06 + p.p) * 8 + t * 0.4) % W;
-        px(lx, p.y, 2, 2, idx % 2 === 0 ? '#f59e0b' : '#dc2626');
+      particles.slice(0, 48).forEach(function (p, idx) {
+        p.y = (p.y + p.sp * 0.8) % H;
+        const lx = (p.x + Math.sin(t * 0.06 + p.p) * 20 + t * 1.1) % W;
+        px(lx, p.y, 5, 4, idx % 2 === 0 ? '#f59e0b' : '#dc2626');
       });
     } else if (season === 'Spring') {
-      particles.slice(0, 30).forEach(function (p) {
-        p.y = (p.y + p.sp * 0.5) % H;
-        const sx = (p.x + Math.sin(t * 0.05 + p.p) * 6 + t * 0.3) % W;
-        px(sx, p.y, 2, 2, '#fbcfe8');
+      particles.slice(0, 45).forEach(function (p) {
+        p.y = (p.y + p.sp * 0.7) % H;
+        const sx = (p.x + Math.sin(t * 0.05 + p.p) * 18 + t * 0.9) % W;
+        px(sx, p.y, 4, 4, '#fbcfe8');
       });
     } else if (season === 'Summer' && isNight) {
-      // Glowing Fireflies around cabin
-      for (let i = 0; i < 18; i++) {
-        const fx = 60 + ((i * 21) % 320) + Math.sin(t * 0.07 + i) * 8;
-        const fy = 148 + Math.cos(t * 0.06 + i * 2) * 18;
-        if (Math.sin(t * 0.16 + i) > 0.1) px(fx, fy, 2, 2, '#fde047');
+      for (let i = 0; i < 24; i++) {
+        const fx = 160 + ((i * 48) % 980) + Math.sin(t * 0.07 + i) * 22;
+        const fy = 440 + Math.cos(t * 0.06 + i * 2) * 50;
+        if (Math.sin(t * 0.16 + i) > 0.1) px(fx, fy, 4, 4, '#fde047');
       }
     }
   }
 
   // =========================================================================
-  // 4-9. AVS / MILKDROP VISUALIZERS
+  // 4-9. AVS / MILKDROP VISUALIZERS (426x240 buffer scaled cleanly to 1280x720)
   // =========================================================================
   const avsBuf = document.createElement('canvas');
-  avsBuf.width = W;
-  avsBuf.height = H;
+  avsBuf.width = AW; avsBuf.height = AH;
   const actx = avsBuf.getContext('2d', { alpha: false });
   actx.imageSmoothingEnabled = false;
-  actx.fillStyle = '#060410';
-  actx.fillRect(0, 0, W, H);
+  actx.fillStyle = '#060410'; actx.fillRect(0, 0, AW, AH);
 
   const avsWork = document.createElement('canvas');
-  avsWork.width = W;
-  avsWork.height = H;
+  avsWork.width = AW; avsWork.height = AH;
   const wctx = avsWork.getContext('2d', { alpha: false });
   wctx.imageSmoothingEnabled = false;
 
@@ -771,7 +879,8 @@
   const eqVals = Array.from({ length: 42 }, function () { return 4; });
 
   function updateOrganicEq(t, playing) {
-    const bassBeat = playing && (t % 11 === 0 || t % 17 === 0);
+    const it = Math.floor(t);
+    const bassBeat = playing && (it % 11 === 0 || it % 17 === 0);
     for (let b = 0; b < 42; b++) {
       let target = 3;
       if (playing) {
@@ -793,27 +902,25 @@
   function clearAvsFrame(alpha) {
     wctx.drawImage(avsBuf, 0, 0);
     actx.fillStyle = 'rgba(6, 4, 16, ' + alpha + ')';
-    actx.fillRect(0, 0, W, H);
+    actx.fillRect(0, 0, AW, AH);
   }
 
   function drawAvs(t) {
     const playing = Boolean(window.__radioIsPlaying);
     const energy = playing ? (0.65 + 0.35 * Math.sin(t * 0.24)) : 0.28;
-    const beat = playing && (t % 14 === 0);
+    const beat = playing && (Math.floor(t) % 14 === 0);
     updateOrganicEq(t, playing);
-
     clearAvsFrame(0.18);
     actx.save();
-    actx.translate(W / 2, H / 2);
+    actx.translate(AW / 2, AH / 2);
     actx.rotate(Math.sin(t * 0.025) * (playing ? 0.028 : 0.01));
     const zoom = playing ? (beat ? 1.045 : 1.028) : 1.015;
     actx.scale(zoom, zoom);
     actx.globalAlpha = 0.84;
-    actx.drawImage(avsWork, -W / 2, -H / 2);
+    actx.drawImage(avsWork, -AW / 2, -AH / 2);
     actx.restore();
-
     const hue = (t * 4) % 360;
-    const cx = W * 0.5, cy = H * 0.45;
+    const cx = AW * 0.5, cy = AH * 0.45;
     for (let i = 0; i < 64; i++) {
       const a = (i / 64) * Math.PI * 2;
       const rad = (28 + 22 * energy) + Math.sin(a * 4 + t * 0.16) * (14 * energy);
@@ -822,115 +929,110 @@
       actx.fillStyle = 'hsl(' + ((hue + i * 5) % 360) + ', 95%, 64%)';
       actx.fillRect(Math.floor(x), Math.floor(y), 2, 2);
     }
-
     for (let b = 0; b < 42; b++) {
       const val = Math.floor(eqVals[b]);
       const bx = 24 + b * 9;
       actx.fillStyle = b % 3 === 0 ? '#22d3ee' : (b % 3 === 1 ? '#f472b6' : '#facc15');
-      actx.fillRect(bx, H - 10 - val, 7, val);
+      actx.fillRect(bx, AH - 10 - val, 7, val);
       actx.fillStyle = '#ffffff';
-      actx.fillRect(bx, H - 12 - Math.floor(eqPeaks[b]), 7, 1);
+      actx.fillRect(bx, AH - 12 - Math.floor(eqPeaks[b]), 7, 1);
     }
-    ctx.drawImage(avsBuf, 0, 0);
+    ctx.drawImage(avsBuf, 0, 0, W, H);
   }
 
   function drawAvsPlasma(t) {
     const playing = Boolean(window.__radioIsPlaying);
     const speed = playing ? 0.08 : 0.03;
     const step = 6;
-    for (let y = 0; y < H; y += step) {
-      for (let x = 0; x < W; x += step) {
+    for (let y = 0; y < AH; y += step) {
+      for (let x = 0; x < AW; x += step) {
         const v1 = Math.sin(x * 0.035 + t * speed);
         const v2 = Math.cos(y * 0.045 - t * speed * 1.2);
         const v3 = Math.sin((x + y) * 0.025 + t * speed * 0.7);
         const v = (v1 + v2 + v3) / 3;
         const hue = Math.floor(((v + 1) * 180 + t * 2) % 360);
         const lit = 24 + Math.floor((v + 1) * 18);
-        ctx.fillStyle = 'hsl(' + hue + ', 85%, ' + lit + '%)';
-        ctx.fillRect(x, y, step, step);
+        actx.fillStyle = 'hsl(' + hue + ', 85%, ' + lit + '%)';
+        actx.fillRect(x, y, step, step);
       }
     }
+    ctx.drawImage(avsBuf, 0, 0, W, H);
   }
 
   function drawAvsSpiral(t) {
     const playing = Boolean(window.__radioIsPlaying);
     clearAvsFrame(0.16);
     actx.save();
-    actx.translate(W / 2, H / 2);
+    actx.translate(AW / 2, AH / 2);
     actx.rotate(playing ? 0.035 : 0.012);
     actx.scale(1.02, 1.02);
     actx.globalAlpha = 0.86;
-    actx.drawImage(avsWork, -W / 2, -H / 2);
+    actx.drawImage(avsWork, -AW / 2, -AH / 2);
     actx.restore();
-
     const hueBase = (t * 3) % 360;
     for (let i = 0; i < 45; i++) {
       const arm = i % 5;
       const dist = ((i * 3.8 + t * (playing ? 1.8 : 0.7)) % 130);
       const angle = (arm * (Math.PI * 2 / 5)) + dist * 0.055 - t * 0.04;
-      const x = W / 2 + Math.cos(angle) * dist * 1.45;
-      const y = H / 2 + Math.sin(angle) * dist * 0.85;
+      const x = AW / 2 + Math.cos(angle) * dist * 1.45;
+      const y = AH / 2 + Math.sin(angle) * dist * 0.85;
       actx.fillStyle = 'hsl(' + ((hueBase + dist * 2) % 360) + ', 95%, 65%)';
       actx.fillRect(Math.floor(x), Math.floor(y), 2, 2);
     }
-    ctx.drawImage(avsBuf, 0, 0);
+    ctx.drawImage(avsBuf, 0, 0, W, H);
   }
 
   const matrixCols = Array.from({ length: 53 }, function (_, i) {
-    return { y: rand(i + 500) * H, sp: 1.5 + rand(i + 600) * 3.5 };
+    return { y: rand(i + 500) * AH, sp: 1.5 + rand(i + 600) * 3.5 };
   });
   function drawAvsMatrix(t) {
     const playing = Boolean(window.__radioIsPlaying);
-    ctx.fillStyle = '#040c0a';
-    ctx.fillRect(0, 0, W, H);
-
+    actx.fillStyle = '#040c0a';
+    actx.fillRect(0, 0, AW, AH);
     for (let i = 0; i < matrixCols.length; i++) {
       const c = matrixCols[i];
-      c.y = (c.y + c.sp * (playing ? 1.3 : 0.6)) % (H + 40);
+      c.y = (c.y + c.sp * (playing ? 1.3 : 0.6)) % (AH + 40);
       const x = i * 8;
       for (let tail = 0; tail < 6; tail++) {
         const ty = Math.floor(c.y - tail * 7);
-        if (ty >= 0 && ty < H) {
-          ctx.fillStyle = tail === 0 ? '#a7f3d0' : (tail < 3 ? '#10b981' : '#064e3b');
-          ctx.fillRect(x, ty, 3, 5);
+        if (ty >= 0 && ty < AH) {
+          actx.fillStyle = tail === 0 ? '#a7f3d0' : (tail < 3 ? '#10b981' : '#064e3b');
+          actx.fillRect(x, ty, 3, 5);
         }
       }
     }
-
     const amp = playing ? 28 : 8;
-    for (let x = 0; x < W; x += 3) {
-      const wy = H / 2 + Math.sin(x * 0.04 + t * 0.25) * amp * Math.cos(x * 0.015 - t * 0.1);
-      px(x, wy, 3, 3, '#22d3ee');
+    for (let x = 0; x < AW; x += 3) {
+      const wy = AH / 2 + Math.sin(x * 0.04 + t * 0.25) * amp * Math.cos(x * 0.015 - t * 0.1);
+      actx.fillStyle = '#22d3ee';
+      actx.fillRect(x, Math.floor(wy), 3, 3);
     }
+    ctx.drawImage(avsBuf, 0, 0, W, H);
   }
 
   function drawAvsRings(t) {
     const playing = Boolean(window.__radioIsPlaying);
     px(0, 0, W, H, '#080716');
     const cx = W / 2, cy = H / 2;
-    const speed = playing ? 2.2 : 0.8;
+    const speed = playing ? 6.5 : 2.4;
     for (let r = 0; r < 6; r++) {
-      const rad = ((t * speed + r * 32) % 190);
+      const rad = ((t * speed + r * 95) % 560);
       const hue = (r * 55 + t * 2) % 360;
       ctx.strokeStyle = 'hsl(' + hue + ', 90%, 60%)';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(cx, cy, rad, 0, Math.PI * 2);
       ctx.stroke();
     }
     for (let i = 0; i < 12; i++) {
       const a = t * 0.03 + i * 0.52;
-      const dist = 40 + Math.sin(t * 0.05 + i) * 55;
-      px(cx + Math.cos(a) * dist * 1.4, cy + Math.sin(a) * dist, 3, 3, '#fde047');
+      const dist = 120 + Math.sin(t * 0.05 + i) * 160;
+      px(cx + Math.cos(a) * dist * 1.4, cy + Math.sin(a) * dist, 6, 6, '#fde047');
     }
   }
 
-  const warpStars = Array.from({ length: 70 }, function (_, i) {
-    return {
-      x: (rand(i + 700) - 0.5) * 2,
-      y: (rand(i + 800) - 0.5) * 2,
-      z: 0.1 + rand(i + 900) * 1.9
-    };
+  const warpStars = Array.from({ length: 90 }, function (_, i) {
+    return { x: (rand(i + 700) - 0.5) * 2, y: (rand(i + 800) - 0.5) * 2, z: 0.1 + rand(i + 900) * 1.9 };
   });
   function drawAvsWarp(t) {
     const playing = Boolean(window.__radioIsPlaying);
@@ -939,15 +1041,11 @@
     for (let i = 0; i < warpStars.length; i++) {
       const s = warpStars[i];
       s.z -= sp;
-      if (s.z <= 0.05) {
-        s.z = 2.0;
-        s.x = (rand(t + i * 7) - 0.5) * 2;
-        s.y = (rand(t + i * 13) - 0.5) * 2;
-      }
+      if (s.z <= 0.05) { s.z = 2.0; s.x = (rand(t + i * 7) - 0.5) * 2; s.y = (rand(t + i * 13) - 0.5) * 2; }
       const sx = W / 2 + (s.x / s.z) * (W * 0.45);
       const sy = H / 2 + (s.y / s.z) * (H * 0.45);
       if (sx >= 0 && sx < W && sy >= 0 && sy < H) {
-        const sz = s.z < 0.5 ? 3 : (s.z < 1.1 ? 2 : 1);
+        const sz = s.z < 0.5 ? 6 : (s.z < 1.1 ? 4 : 2);
         const col = i % 4 === 0 ? '#38bdf8' : (i % 7 === 0 ? '#f472b6' : '#f8fafc');
         px(sx, sy, sz, sz, col);
       }
@@ -1023,13 +1121,13 @@
 
   let tick = 0;
   let lastFrame = 0;
-  const FRAME_INTERVAL = 1000 / 12;
+  const FRAME_INTERVAL = 1000 / 30; // 30 FPS smooth arcade motion
 
   function render(now) {
     requestAnimationFrame(render);
     if (now - lastFrame < FRAME_INTERVAL) return;
     lastFrame = now;
-    tick++;
+    tick += 0.45; // normalized speed so 30 FPS flows smoothly without speeding up
     const key = getActiveKey();
     const drawer = DRAWERS[key] || drawSpace;
     drawer(tick);

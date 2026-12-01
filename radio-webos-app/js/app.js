@@ -700,24 +700,47 @@
     }
   }
 
-  // OLED Screen Off / Ambient Mode (keeps live pixel animation visible behind drifting clock)
+  // OLED Screen Off / Ambient Mode (45s inactivity + progressive 30-min dim to pure black)
+  let oledDimTimer = null;
+  let oledMinutes = 0;
+
+  function applyOledDim() {
+    const darkness = Math.min(1, 0.15 + (oledMinutes / 30) * 0.85);
+    els.oledOverlay.style.background = `rgba(0, 0, 0, ${darkness.toFixed(3)})`;
+    // Gently dim the drifting clock box too in the last 10 minutes
+    const boxOpacity = oledMinutes >= 20 ? Math.max(0.45, 1 - (oledMinutes - 20) * 0.05) : 1;
+    els.oledDriftBox.style.opacity = String(boxOpacity.toFixed(2));
+  }
+
   function enterOledMode() {
     if (state.oledMode) return;
     state.oledMode = true;
+    oledMinutes = 0;
     const appEl = document.getElementById('app');
     if (appEl) appEl.classList.add('oled-active');
     els.oledOverlay.classList.remove('hidden');
+    applyOledDim();
     driftOledBox();
     state.driftTimer = setInterval(driftOledBox, 15000);
+    oledDimTimer = setInterval(() => {
+      if (oledMinutes < 30) {
+        oledMinutes += 1;
+        applyOledDim();
+      }
+    }, 60000);
   }
 
   function exitOledMode() {
     if (!state.oledMode) return;
     state.oledMode = false;
+    oledMinutes = 0;
     const appEl = document.getElementById('app');
     if (appEl) appEl.classList.remove('oled-active');
     els.oledOverlay.classList.add('hidden');
+    els.oledOverlay.style.background = '';
+    els.oledDriftBox.style.opacity = '';
     clearInterval(state.driftTimer);
+    clearInterval(oledDimTimer);
     resetInactivityTimer();
   }
 
@@ -730,8 +753,8 @@
   function resetInactivityTimer() {
     clearTimeout(state.inactivityTimer);
     if (!state.isPlaying || state.oledMode) return;
-    // Auto-enter OLED ambient mode after 3 minutes of no remote activity
-    state.inactivityTimer = setTimeout(enterOledMode, 180000);
+    // Auto-enter OLED ambient mode after 45 seconds of no remote activity
+    state.inactivityTimer = setTimeout(enterOledMode, 45000);
   }
 
   // Clock
