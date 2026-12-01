@@ -3,7 +3,6 @@
   const W = 426;
   const H = 240;
   const STORAGE_THEME = 'radio_theme_v1';
-  const STORAGE_GEO = 'radio_geo_v1';
 
   const canvas = document.getElementById('pixel-bg');
   if (!canvas) return;
@@ -22,8 +21,7 @@
     { id: 'avs_spiral', label: 'AVS: Vortex' },
     { id: 'avs_matrix', label: 'AVS: Matrix' },
     { id: 'avs_rings', label: 'AVS: Ripples' },
-    { id: 'avs_warp', label: 'AVS: Warp' },
-    { id: 'weather', label: 'Weather Live' }
+    { id: 'avs_warp', label: 'AVS: Warp' }
   ];
 
   const THEME_LABELS = {
@@ -35,8 +33,7 @@
     avs_spiral: 'AVS: Vortex',
     avs_matrix: 'AVS: Matrix',
     avs_rings: 'AVS: Ripples',
-    avs_warp: 'AVS: Warp',
-    weather: 'Weather Live'
+    avs_warp: 'AVS: Warp'
   };
 
   let currentMode = 'auto';
@@ -49,17 +46,6 @@
 
   let stationContext = { category: 'romania', tags: '', name: '' };
 
-  const weatherState = {
-    city: 'Bucharest',
-    lat: 44.4268,
-    lon: 26.1025,
-    temp: null,
-    code: 0,
-    isDay: 1,
-    condition: 'Clear',
-    lastFetch: 0
-  };
-
   function px(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
@@ -71,99 +57,44 @@
   }
 
   // Deterministic particles
-  const stars = Array.from({ length: 75 }, function (_, i) {
+  const stars = Array.from({ length: 110 }, function (_, i) {
     return {
       x: Math.floor(rand(i + 1) * W),
       y: Math.floor(rand(i + 101) * H),
-      layer: i % 3, // 0=far, 1=mid, 2=near
+      layer: i % 3,
       p: rand(i + 201) * Math.PI * 2,
-      col: i % 9 === 0 ? '#93c5fd' : (i % 11 === 0 ? '#fde68a' : (i % 7 === 0 ? '#d8b4fe' : '#f8fafc'))
+      col: i % 9 === 0 ? '#93c5fd' : (i % 11 === 0 ? '#fde68a' : (i % 7 === 0 ? '#f0abfc' : '#f8fafc'))
     };
   });
 
-  const asteroids = Array.from({ length: 10 }, function (_, i) {
+  const asteroids = Array.from({ length: 14 }, function (_, i) {
     return {
       x: rand(i + 301) * W,
-      y: 175 + rand(i + 331) * 52,
-      sp: 0.25 + rand(i + 361) * 0.45,
-      size: 3 + (i % 4)
+      y: 155 + rand(i + 331) * 76,
+      sp: 0.25 + rand(i + 361) * 0.55,
+      size: 2 + (i % 4)
     };
   });
 
-  const drops = Array.from({ length: 72 }, function (_, i) {
+  const snowFlakes = Array.from({ length: 65 }, function (_, i) {
     return {
       x: rand(i + 11) * W,
       y: rand(i + 51) * H,
-      sp: 2.8 + rand(i + 91) * 3.8
+      sp: 0.45 + rand(i + 91) * 0.9,
+      sz: (i % 5 === 0) ? 2 : 1,
+      p: rand(i + 141) * Math.PI * 2
     };
   });
 
-  // --- Weather Fetcher (Open-Meteo, free & no API key) ---
-  function decodeWeatherCode(code, isDay) {
-    if (code === 0 || code === 1) return isDay ? 'Clear' : 'Clear Night';
-    if (code === 2 || code === 3) return 'Cloudy';
-    if (code === 45 || code === 48) return 'Fog';
-    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'Rain';
-    if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return 'Snow';
-    if (code >= 95) return 'Storm';
-    return 'Cloudy';
-  }
+  const embers = Array.from({ length: 18 }, function (_, i) {
+    return {
+      xOff: (rand(i + 401) - 0.5) * 62,
+      phase: rand(i + 431) * 60,
+      sp: 0.8 + rand(i + 461) * 1.1
+    };
+  });
 
-  async function refreshWeather(force) {
-    const now = Date.now();
-    if (!force && now - weatherState.lastFetch < 15 * 60 * 1000) return;
-    weatherState.lastFetch = now;
-
-    try {
-      let geo = null;
-      try {
-        const rawGeo = localStorage.getItem(STORAGE_GEO);
-        if (rawGeo) {
-          const parsed = JSON.parse(rawGeo);
-          if (now - parsed.ts < 6 * 3600 * 1000) geo = parsed;
-        }
-      } catch (e) {}
-
-      if (!geo) {
-        try {
-          const gRes = await fetch('https://get.geojs.io/v1/ip/geo.json');
-          if (gRes.ok) {
-            const gData = await gRes.json();
-            if (gData.latitude && gData.longitude) {
-              geo = {
-                lat: parseFloat(gData.latitude),
-                lon: parseFloat(gData.longitude),
-                city: gData.city || 'Local',
-                ts: now
-              };
-              try { localStorage.setItem(STORAGE_GEO, JSON.stringify(geo)); } catch (e) {}
-            }
-          }
-        } catch (e) {}
-      }
-
-      if (geo) {
-        weatherState.lat = geo.lat;
-        weatherState.lon = geo.lon;
-        weatherState.city = geo.city;
-      }
-
-      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + weatherState.lat +
-        '&longitude=' + weatherState.lon + '&current=temperature_2m,weather_code,is_day&timezone=auto';
-      const res = await fetch(url);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data && data.current) {
-        weatherState.temp = Math.round(data.current.temperature_2m);
-        weatherState.code = data.current.weather_code;
-        weatherState.isDay = data.current.is_day;
-        weatherState.condition = decodeWeatherCode(weatherState.code, weatherState.isDay);
-        notifyListeners();
-      }
-    } catch (e) {}
-  }
-
-  // --- Auto Style Matcher among the 3 signature themes ---
+  // --- Auto Style Matcher ---
   function resolveAutoTheme() {
     const text = ((stationContext.category || '') + ' ' + (stationContext.tags || '') + ' ' + (stationContext.name || '')).toLowerCase();
     if (/(sleep|drone|space|deep space|ambient|meditation|chillstep|electronic|trance|house|club)/.test(text)) {
@@ -176,133 +107,181 @@
   }
 
   // =========================================================================
-  // 1. DEEP SPACE (240p high-detail + ringed planet, moons, ship, station, comets)
+  // 1. DEEP SPACE (200% Upgrade: Nebula glow, Binary Pulsar, Tilted Ringed Giant, Fleet)
   // =========================================================================
+  const spaceBackdrop = document.createElement('canvas');
+  spaceBackdrop.width = W;
+  spaceBackdrop.height = H;
+  (function bakeSpaceBackdrop() {
+    const sctx = spaceBackdrop.getContext('2d', { alpha: false });
+    const bgGrad = sctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, '#040312');
+    bgGrad.addColorStop(0.5, '#0b0724');
+    bgGrad.addColorStop(1, '#120826');
+    sctx.fillStyle = bgGrad;
+    sctx.fillRect(0, 0, W, H);
+
+    // Rich layered nebula clouds
+    const blobs = [
+      [90, 75, 110, 'rgba(88, 28, 135, 0.28)'],
+      [210, 145, 130, 'rgba(30, 58, 138, 0.26)'],
+      [320, 65, 95, 'rgba(157, 23, 77, 0.22)'],
+      [150, 190, 90, 'rgba(13, 148, 136, 0.16)']
+    ];
+    blobs.forEach(function (b) {
+      const g = sctx.createRadialGradient(b[0], b[1], 4, b[0], b[1], b[2]);
+      g.addColorStop(0, b[3]);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      sctx.fillStyle = g;
+      sctx.fillRect(0, 0, W, H);
+    });
+  })();
+
   function drawSpace(t) {
-    px(0, 0, W, H, '#070617');
+    ctx.drawImage(spaceBackdrop, 0, 0);
 
-    // Distant spiral galaxy (top-center-right)
-    const gx = 210, gy = 48;
-    px(gx - 12, gy - 2, 24, 4, '#2e1a5e');
-    px(gx - 6, gy - 5, 12, 10, '#4c268a');
-    px(gx - 2, gy - 2, 4, 4, '#ddd6fe');
-    px(gx + 10, gy + 3, 6, 2, '#6d28d9');
-    px(gx - 16, gy - 4, 6, 2, '#6d28d9');
-
-    // Drifting multi-color nebula clouds
-    for (let i = 0; i < 16; i++) {
-      const nx = ((i * 34 + t * 0.14) % (W + 80)) - 40;
-      const ny = 60 + Math.sin(i * 0.9) * 45;
-      px(nx, ny, 44, 18, i % 3 === 0 ? '#1e164a' : (i % 3 === 1 ? '#361854' : '#112a46'));
-      px(nx + 8, ny + 4, 26, 8, i % 2 === 0 ? '#4c1d95' : '#1e3a5f');
+    // Drifting translucent cosmic dust ribbons
+    for (let i = 0; i < 6; i++) {
+      const dx = ((i * 85 - t * 0.18) % (W + 120) + W + 120) % (W + 120) - 60;
+      const dy = 35 + i * 32 + Math.sin(t * 0.02 + i) * 8;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(139, 92, 246, 0.09)' : 'rgba(56, 189, 248, 0.08)';
+      ctx.fillRect(Math.floor(dx), Math.floor(dy), 68, 10);
     }
 
-    // 3-layer parallax starfield
+    // 3-layer parallax starfield with cross-flare bright stars
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
-      const speed = s.layer === 0 ? 0.08 : (s.layer === 1 ? 0.22 : 0.45);
+      const speed = s.layer === 0 ? 0.08 : (s.layer === 1 ? 0.24 : 0.5);
       const sx = (s.x - t * speed + W * 20) % W;
-      const twinkle = Math.sin(t * 0.14 + s.p) > -0.3;
-      if (twinkle) {
+      const tw = Math.sin(t * 0.14 + s.p);
+      if (tw > -0.35) {
         const sz = s.layer === 2 ? 2 : 1;
         px(sx, s.y, sz, sz, s.col);
-      }
-    }
-
-    // Orbiting Moon 1 (behind planet when sin < 0)
-    const m1Angle = t * 0.035;
-    const m1x = 328 + Math.cos(m1Angle) * 62;
-    const m1y = 104 + Math.sin(m1Angle) * 14;
-    if (Math.sin(m1Angle) < 0) {
-      px(m1x - 4, m1y - 4, 8, 8, '#94a3b8');
-      px(m1x - 3, m1y - 3, 4, 4, '#e2e8f0');
-    }
-
-    // Large Ringed Gas Giant (right side)
-    const px0 = 328, py0 = 104, r = 34;
-    // Back half of rings
-    for (let i = -58; i <= 58; i++) {
-      const rx = px0 + i;
-      const ry = py0 + Math.floor(i * 0.24);
-      if (Math.sin(i * 0.1) > -0.8) {
-        px(rx, ry - 2, 2, 2, '#a78bfa');
-        px(rx, ry, 2, 2, '#ddd6fe');
-      }
-    }
-    // Planet sphere with atmospheric storm bands + crescent shading
-    for (let y = -r; y <= r; y++) {
-      const hw = Math.floor(Math.sqrt(r * r - y * y));
-      let bandCol = '#6d28d9';
-      if (y < -18) bandCol = '#a78bfa';
-      else if (y < -8) bandCol = '#7c3aed';
-      else if (y < 2) bandCol = '#5b21b6';
-      else if (y < 14) bandCol = '#7e22ce';
-      else bandCol = '#4c1d95';
-
-      px(px0 - hw, py0 + y, hw * 2, 1, bandCol);
-      // Right-bottom shadow crescent
-      const shadowW = Math.max(2, Math.floor(hw * 0.65));
-      px(px0 + hw - shadowW, py0 + y, shadowW, 1, '#26124d');
-    }
-    // Storm eye spot
-    px(px0 - 12, py0 + 6, 8, 4, '#f472b6');
-
-    // Front half of rings (passes over planet)
-    for (let i = -58; i <= 58; i++) {
-      const rx = px0 + i;
-      const ry = py0 + Math.floor(i * 0.24);
-      if (Math.abs(i) > 22 || i > -22) {
-        if (i * 0.24 >= -2 || Math.abs(i) > r) {
-          px(rx, ry + 4, 2, 2, '#ede9fe');
-          px(rx, ry + 6, 2, 1, '#c4b5fd');
+        if (i % 13 === 0 && tw > 0.55) {
+          px(sx - 2, s.y, 6, 1, 'rgba(255,255,255,0.55)');
+          px(sx, s.y - 2, 1, 6, 'rgba(255,255,255,0.55)');
         }
       }
     }
 
-    // Orbiting Moon 1 (in front) & Moon 2 (warm amber moon)
-    if (Math.sin(m1Angle) >= 0) {
-      px(m1x - 4, m1y - 4, 8, 8, '#cbd5e1');
+    // Distant Binary Pulsar Star (left-top)
+    const pulX = 86, pulY = 58;
+    const pulGlow = ctx.createRadialGradient(pulX, pulY, 2, pulX, pulY, 26);
+    pulGlow.addColorStop(0, 'rgba(103, 232, 249, 0.55)');
+    pulGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = pulGlow;
+    ctx.fillRect(pulX - 28, pulY - 28, 56, 56);
+    px(pulX - 2, pulY - 2, 4, 4, '#ecfeff');
+    const rayLen = 10 + Math.floor(Math.sin(t * 0.2) * 4);
+    px(pulX - rayLen, pulY, rayLen * 2, 1, 'rgba(165, 243, 252, 0.65)');
+    px(pulX, pulY - rayLen, 1, rayLen * 2, 'rgba(165, 243, 252, 0.65)');
+
+    // Ringed Gas Giant (right-center) with atmospheric halo
+    const px0 = 296, py0 = 112, r = 40;
+    const pHalo = ctx.createRadialGradient(px0 - 8, py0 - 8, r * 0.7, px0, py0, r * 1.45);
+    pHalo.addColorStop(0, 'rgba(167, 139, 250, 0.26)');
+    pHalo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = pHalo;
+    ctx.fillRect(px0 - 65, py0 - 65, 130, 130);
+
+    // Orbiting Moon 1 (behind planet)
+    const m1A = t * 0.032;
+    const m1x = px0 + Math.cos(m1A) * 76;
+    const m1y = py0 + Math.sin(m1A) * 18;
+    if (Math.sin(m1A) < 0) {
+      px(m1x - 4, m1y - 4, 8, 8, '#64748b');
+      px(m1x - 3, m1y - 3, 5, 5, '#cbd5e1');
+    }
+
+    // Back Rings (smooth tilted ellipse)
+    for (let deg = 180; deg < 360; deg += 2) {
+      const rad = (deg * Math.PI) / 180;
+      for (let band = 0; band < 3; band++) {
+        const rr = 54 + band * 6;
+        const rx = px0 + Math.cos(rad) * rr;
+        const ry = py0 + Math.sin(rad) * (rr * 0.26) + Math.cos(rad) * 12;
+        px(rx, ry, 2, 2, band === 1 ? '#ddd6fe' : '#8b5cf6');
+      }
+    }
+
+    // Planet Sphere with banded atmosphere + crescent shadow
+    for (let y = -r; y <= r; y++) {
+      const hw = Math.floor(Math.sqrt(r * r - y * y));
+      const wave = Math.sin(y * 0.22 + t * 0.02);
+      let col = '#6d28d9';
+      if (y < -22) col = '#c4b5fd';
+      else if (wave > 0.35) col = '#a78bfa';
+      else if (wave < -0.35) col = '#5b21b6';
+      else if (y > 16) col = '#7e22ce';
+
+      px(px0 - hw, py0 + y, hw * 2, 1, col);
+      // Smooth crescent shadow on bottom-right
+      const litEdge = Math.floor(hw * 0.35 - (y * 0.18));
+      if (litEdge < hw) {
+        px(px0 + Math.max(-hw, litEdge), py0 + y, hw - Math.max(-hw, litEdge), 1, '#1a0c38');
+      }
+    }
+    // Animated Great Storm Eye
+    const eyeX = px0 - 16 + Math.sin(t * 0.015) * 4;
+    px(eyeX, py0 + 8, 10, 5, '#f472b6');
+    px(eyeX + 2, py0 + 9, 6, 3, '#fbcfe8');
+
+    // Front Rings (over planet)
+    for (let deg = 0; deg <= 180; deg += 2) {
+      const rad = (deg * Math.PI) / 180;
+      for (let band = 0; band < 3; band++) {
+        const rr = 54 + band * 6;
+        const rx = px0 + Math.cos(rad) * rr;
+        const ry = py0 + Math.sin(rad) * (rr * 0.26) + Math.cos(rad) * 12;
+        px(rx, ry, 2, 2, band === 1 ? '#f5f3ff' : '#a78bfa');
+      }
+    }
+
+    // Orbiting Moons in front
+    if (Math.sin(m1A) >= 0) {
+      px(m1x - 4, m1y - 4, 8, 8, '#94a3b8');
       px(m1x - 3, m1y - 3, 5, 5, '#f8fafc');
     }
-    const m2Angle = -t * 0.05 + 2.1;
-    const m2x = 328 + Math.cos(m2Angle) * 48;
-    const m2y = 104 + Math.sin(m2Angle) * 20;
-    if (Math.sin(m2Angle) >= 0 || Math.abs(m2x - px0) > r) {
+    const m2A = -t * 0.048 + 1.8;
+    const m2x = px0 + Math.cos(m2A) * 58;
+    const m2y = py0 + Math.sin(m2A) * 24;
+    if (Math.sin(m2A) >= 0 || Math.abs(m2x - px0) > r) {
       px(m2x - 3, m2y - 3, 6, 6, '#f59e0b');
       px(m2x - 2, m2y - 2, 3, 3, '#fef08a');
     }
 
-    // Dynamic Event 1: Drifting Space Station with blinking beacon
-    const stX = (t * 0.35) % (W + 80) - 40;
-    const stY = 44 + Math.sin(t * 0.04) * 4;
-    px(stX, stY, 18, 4, '#64748b');
-    px(stX + 6, stY - 5, 6, 14, '#94a3b8');
-    px(stX + 2, stY - 7, 3, 18, '#38bdf8'); // solar wing
-    px(stX + 13, stY - 7, 3, 18, '#38bdf8');
-    if (t % 14 < 6) px(stX + 8, stY - 7, 2, 2, '#f43f5e'); // blinking red beacon
+    // Space Station with rotating solar array & blinking beacon
+    const stX = (t * 0.38) % (W + 90) - 45;
+    const stY = 38 + Math.sin(t * 0.04) * 4;
+    px(stX, stY, 22, 4, '#94a3b8');
+    px(stX + 8, stY - 5, 6, 14, '#cbd5e1');
+    px(stX + 2, stY - 9, 3, 22, '#0284c7');
+    px(stX + 17, stY - 9, 3, 22, '#0284c7');
+    if (t % 12 < 5) px(stX + 10, stY - 7, 2, 2, '#fb7185');
 
-    // Dynamic Event 2: Pixel Cruiser Spaceship flying across with plasma trail
-    const shipCycle = t % 220;
+    // Spaceship Squadron flying across with glowing plasma trails
+    const shipCycle = t % 190;
     if (shipCycle < 140) {
-      const shX = -30 + shipCycle * 3.6;
-      const shY = 148 + Math.sin(shipCycle * 0.1) * 5;
-      // Thruster flame
-      px(shX - 10, shY + 2, 10, 2, t % 2 ? '#38bdf8' : '#22d3ee');
-      px(shX - 16, shY + 2, 6, 1, '#a5f3fc');
-      // Hull
-      px(shX, shY, 14, 5, '#e2e8f0');
-      px(shX + 4, shY - 2, 6, 2, '#38bdf8'); // cockpit
-      px(shX + 14, shY + 2, 4, 2, '#cbd5e1'); // nose
+      const shX = -35 + shipCycle * 3.8;
+      const shY = 176 + Math.sin(shipCycle * 0.09) * 6;
+      // Leader ship
+      px(shX - 16, shY + 2, 16, 2, t % 2 ? '#22d3ee' : '#38bdf8');
+      px(shX, shY, 16, 5, '#f8fafc');
+      px(shX + 5, shY - 2, 6, 2, '#38bdf8');
+      px(shX + 16, shY + 2, 4, 2, '#cbd5e1');
+      // Wingman
+      px(shX - 24, shY - 11, 10, 1, '#38bdf8');
+      px(shX - 14, shY - 12, 10, 3, '#cbd5e1');
     }
 
-    // Dynamic Event 3: Shooting Comet
-    const cometCycle = (t + 75) % 160;
-    if (cometCycle < 70) {
-      const cx = W - cometCycle * 7;
-      const cy = 22 + cometCycle * 1.4;
+    // Multi-tail Shooting Comet
+    const cometCycle = (t + 65) % 140;
+    if (cometCycle < 65) {
+      const cx = W - cometCycle * 7.2;
+      const cy = 20 + cometCycle * 1.5;
       px(cx, cy, 4, 3, '#ffffff');
-      px(cx + 4, cy - 1, 8, 2, '#93c5fd');
-      px(cx + 12, cy - 2, 10, 1, '#6d28d9');
+      px(cx + 4, cy - 1, 10, 2, '#7dd3fc');
+      px(cx + 14, cy - 2, 14, 1, '#a78bfa');
     }
 
     // Foreground tumbling asteroid belt
@@ -310,202 +289,249 @@
       const a = asteroids[i];
       a.x = (a.x - a.sp + W) % W;
       px(a.x, a.y, a.size, a.size, '#334155');
-      px(a.x, a.y, Math.max(1, a.size - 1), Math.max(1, a.size - 1), '#475569');
+      px(a.x, a.y, Math.max(1, a.size - 1), Math.max(1, a.size - 1), '#64748b');
     }
   }
 
   // =========================================================================
-  // 2. SYNTHWAVE (240p high-detail + retro sun, mountains, palms, DeLorean, EQ)
+  // 2. SYNTHWAVE (200% Upgrade: Glow Sun, Wireframe Mountains, Dual Cars, EQ)
   // =========================================================================
   function drawSynth(t) {
-    // Rich sunset sky bands
-    [[0, 38, '#13052b'], [38, 72, '#2d0a4e'], [72, 106, '#5c1163'], [106, 134, '#9d1757'], [134, 152, '#db2777']].forEach(function (b) {
-      px(0, b[0], W, b[1] - b[0], b[2]);
-    });
+    // Smooth sunset gradient sky
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, 148);
+    skyGrad.addColorStop(0, '#0d0221');
+    skyGrad.addColorStop(0.45, '#3b0764');
+    skyGrad.addColorStop(0.82, '#be185d');
+    skyGrad.addColorStop(1, '#fb7185');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, 148);
 
-    // Twinkling stars in upper sky
+    // Stars in upper sky
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
-      if (s.y < 85 && Math.sin(t * 0.1 + s.p) > 0) px(s.x, s.y, 1, 1, '#fbcfe8');
+      if (s.y < 82 && Math.sin(t * 0.1 + s.p) > 0) px(s.x, s.y, 1, 1, '#fbcfe8');
     }
 
-    // Shooting star across upper purple sky
-    const ss = t % 130;
+    // Shooting star
+    const ss = t % 120;
     if (ss < 45) {
-      px(40 + ss * 6, 18 + ss * 0.7, 3, 2, '#fef08a');
-      px(32 + ss * 6, 17 + ss * 0.7, 8, 1, '#f472b6');
+      px(30 + ss * 7, 16 + ss * 0.65, 3, 2, '#fef08a');
+      px(20 + ss * 7, 15 + ss * 0.65, 10, 1, '#f472b6');
     }
 
-    // Large glowing segmented retro sun
-    const cx = 310, cy = 104, r = 46;
+    // Sun Atmospheric Halo + Large Segmented Retro Sun
+    const cx = 256, cy = 102, r = 52;
+    const sunHalo = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.65);
+    sunHalo.addColorStop(0, 'rgba(251, 113, 133, 0.45)');
+    sunHalo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sunHalo;
+    ctx.fillRect(cx - 90, cy - 90, 180, 180);
+
     for (let y = -r; y <= r; y++) {
-      if (y > 6 && (y % 6 === 0 || y % 6 === 1)) continue;
+      if (y > 4 && (y % 7 === 0 || y % 7 === 1)) continue;
       const hw = Math.floor(Math.sqrt(r * r - y * y));
-      const col = y < -16 ? '#fef08a' : (y < 2 ? '#fb923c' : (y < 20 ? '#f43f5e' : '#db2777'));
+      const col = y < -20 ? '#fef08a' : (y < -2 ? '#fb923c' : (y < 18 ? '#f43f5e' : '#db2777'));
       px(cx - hw, cy + y, hw * 2, 1, col);
     }
 
-    // Far & Near neon-rimmed mountains
+    // Twin Outrun Wireframe Mountain Ranges across full width
     for (let x = 0; x < W; x++) {
-      const mFar = 142 - Math.floor(Math.abs(Math.sin(x * 0.022)) * 28 + Math.cos(x * 0.05) * 8);
-      px(x, mFar, 1, 152 - mFar, '#240b47');
-      if (x % 2 === 0) px(x, mFar, 1, 1, '#c084fc');
+      const mFar = 136 - Math.floor(Math.abs(Math.sin(x * 0.019)) * 34 + Math.cos(x * 0.045) * 9);
+      px(x, mFar, 1, 148 - mFar, '#240847');
+      if (x % 16 === 0) px(x, mFar, 1, 148 - mFar, 'rgba(192, 132, 252, 0.25)');
+      px(x, mFar, 1, 1, '#e879f9');
 
-      const mNear = 148 - Math.floor(Math.abs(Math.sin(x * 0.038 + 1.2)) * 18);
-      px(x, mNear, 1, 152 - mNear, '#120526');
+      const mNear = 144 - Math.floor(Math.abs(Math.sin(x * 0.032 + 1.4)) * 22);
+      px(x, mNear, 1, 148 - mNear, '#110424');
       px(x, mNear, 1, 1, '#22d3ee');
     }
 
-    // Music-reactive pixel horizon equalizer bars (subtle when paused, lively when playing)
+    // Horizon Equalizer Bars across full width
     const playing = Boolean(window.__radioIsPlaying);
-    for (let i = 0; i < 24; i++) {
-      const bx = 216 + i * 8;
-      const h = playing
-        ? 4 + Math.floor((Math.sin(t * 0.45 + i * 0.8) + 1) * 9)
-        : 2;
-      px(bx, 152 - h, 5, h, i % 2 === 0 ? '#22d3ee' : '#f472b6');
+    for (let i = 0; i < 40; i++) {
+      const bx = 14 + i * 10;
+      const h = playing ? 4 + Math.floor((Math.sin(t * 0.42 + i * 0.7) + 1) * 9) : 2;
+      px(bx, 148 - h, 6, h, i % 2 === 0 ? '#22d3ee' : '#f472b6');
     }
 
-    // Infinite scrolling 3D perspective neon grid
-    px(0, 152, W, 88, '#0b031a');
-    px(0, 152, W, 2, '#f472b6');
-    for (let i = 0; i < 10; i++) {
-      const p = ((i + (t * 0.1) % 1) / 10);
-      const gy = 152 + Math.floor(Math.pow(p, 1.85) * 88);
-      px(0, gy, W, 1, '#ec4899');
+    // Infinite 3D Perspective Neon Highway
+    px(0, 148, W, 92, '#090216');
+    px(0, 148, W, 2, '#f472b6');
+
+    // Perspective horizontal lines
+    for (let i = 0; i < 11; i++) {
+      const p = ((i + (t * 0.11) % 1) / 11);
+      const gy = 148 + Math.floor(Math.pow(p, 1.9) * 92);
+      px(0, gy, W, 1, 'rgba(236, 72, 153, 0.75)');
     }
-    for (let i = -10; i <= 10; i++) {
-      const x1 = 310 + i * 10;
-      const x2 = 310 + i * 44;
-      for (let step = 0; step < 44; step++) {
-        const p = step / 44;
-        px(x1 + (x2 - x1) * p, 152 + p * 88, 1, 2, '#a855f7');
+    // Perspective radial lines
+    for (let i = -12; i <= 12; i++) {
+      const x1 = cx + i * 9;
+      const x2 = cx + i * 44;
+      for (let step = 0; step < 46; step++) {
+        const p = step / 46;
+        px(x1 + (x2 - x1) * p, 148 + p * 92, 1, 2, 'rgba(168, 85, 247, 0.75)');
       }
     }
 
-    // Swaying Palm Tree silhouettes (right edge)
-    const sway = Math.floor(Math.sin(t * 0.07) * 2);
-    px(392, 102, 5, 58, '#090314');
-    px(390, 128, 5, 32, '#090314');
-    // Fronds
-    px(372 + sway, 98, 22, 3, '#090314');
-    px(394 + sway, 98, 24, 3, '#090314');
-    px(376 + sway, 92, 18, 3, '#090314');
-    px(394 + sway, 92, 20, 3, '#090314');
-    px(382 + sway, 104, 14, 3, '#090314');
+    // Center glowing highway dashed lane
+    for (let step = 0; step < 6; step++) {
+      const p = ((step + (t * 0.18) % 1) / 6);
+      const ly = 150 + Math.floor(Math.pow(p, 1.8) * 86);
+      const lh = Math.max(2, Math.floor(p * 8));
+      px(cx - 2, ly, 4, lh, '#fef08a');
+    }
 
-    // Dynamic Event: Retro DeLorean cruising along the grid
-    const carX = 278 + Math.sin(t * 0.05) * 26;
-    const carY = 186 + Math.sin(t * 0.25) * 1;
-    px(carX, carY, 44, 10, '#1e1b4b'); // body
-    px(carX + 6, carY - 6, 32, 6, '#312e81'); // cabin
-    px(carX + 9, carY - 4, 26, 3, '#22d3ee'); // rear window tint
-    px(carX + 2, carY + 3, 10, 3, '#f43f5e'); // left tail-light
-    px(carX + 32, carY + 3, 10, 3, '#f43f5e'); // right tail-light
-    px(carX + 14, carY + 4, 16, 2, '#e2e8f0'); // plate
-    px(carX + 2, carY + 11, 40, 2, '#22d3ee'); // neon underglow
+    // Swaying Palm Silhouettes (Left & Right)
+    const sway = Math.floor(Math.sin(t * 0.07) * 2);
+    [[44, 108], [390, 96]].forEach(function (palm) {
+      const pxX = palm[0], pxY = palm[1];
+      px(pxX, pxY, 5, 52, '#070212');
+      px(pxX - 18 + sway, pxY - 4, 20, 3, '#070212');
+      px(pxX + 2 + sway, pxY - 4, 22, 3, '#070212');
+      px(pxX - 14 + sway, pxY - 10, 16, 3, '#070212');
+      px(pxX + 2 + sway, pxY - 10, 18, 3, '#070212');
+    });
+
+    // Retro DeLorean cruising on the highway
+    const carX = cx - 22 + Math.sin(t * 0.045) * 28;
+    const carY = 188 + Math.sin(t * 0.25) * 1;
+    px(carX, carY, 48, 11, '#1e1b4b');
+    px(carX + 7, carY - 7, 34, 7, '#312e81');
+    px(carX + 10, carY - 5, 28, 4, '#22d3ee'); // rear louver tint
+    px(carX + 3, carY + 3, 11, 3, '#f43f5e'); // tail light L
+    px(carX + 34, carY + 3, 11, 3, '#f43f5e'); // tail light R
+    px(carX + 17, carY + 4, 14, 3, '#f8fafc');
+    px(carX + 2, carY + 12, 44, 2, '#22d3ee'); // cyan underglow
   }
 
   // =========================================================================
-  // 3. COZY CABIN (240p high-detail + snowy forest window, candles, sleeping cat, fire)
+  // 3. COZY CABIN (200% Upgrade: Panorama Snowy Window, Fairy Lights, Fire Glow, Cat)
   // =========================================================================
   function drawFireplace(t) {
-    // Warm wooden log wall
-    px(0, 0, W, H, '#24150f');
-    for (let y = 0; y < H; y += 16) {
-      px(0, y, W, 2, '#382218');
-      px(0, y + 14, W, 1, '#170d09');
+    // Rich log cabin wall + floor
+    px(0, 0, W, H, '#24140e');
+    for (let y = 0; y < 194; y += 16) {
+      px(0, y, W, 2, '#3b2318');
+      px(0, y + 14, W, 1, '#140b07');
     }
-    // Wooden floor planks
-    px(0, 198, W, 42, '#2e1b12');
-    for (let x = 0; x < W; x += 36) px(x, 198, 2, 42, '#1c100a');
+    px(0, 194, W, 46, '#2d1a11');
+    for (let x = 0; x < W; x += 38) px(x, 194, 2, 46, '#1a0e09');
 
-    // Large Frosted Window (mid-right) looking out at snowy pine forest
-    const wx = 196, wy = 24, ww = 88, wh = 76;
-    px(wx - 4, wy - 4, ww + 8, wh + 8, '#523222');
-    px(wx, wy, ww, wh, '#0c1633'); // night sky outside
-    // Crescent moon & stars outside window
-    px(wx + 66, wy + 10, 10, 10, '#fef08a');
-    px(wx + 70, wy + 10, 6, 8, '#0c1633');
-    px(wx + 14, wy + 12, 1, 1, '#f8fafc');
-    px(wx + 38, wy + 18, 1, 1, '#f8fafc');
-    // Snowy hills & pines outside
-    px(wx, wy + 52, ww, 24, '#cbd5e1');
-    for (let tx = wx + 8; tx < wx + ww - 8; tx += 18) {
-      px(tx + 4, wy + 36, 4, 16, '#14532d');
-      px(tx, wy + 44, 12, 8, '#166534');
-      px(tx + 2, wy + 38, 8, 4, '#f8fafc'); // snow cap
+    // Warm string fairy lights draped across top ceiling beam
+    px(0, 10, W, 2, '#1a0e09');
+    for (let lx = 18; lx < W - 18; lx += 22) {
+      const sag = Math.floor(Math.sin((lx / W) * Math.PI * 3) * 4);
+      const lit = ((lx + Math.floor(t / 8)) % 44 < 22) ? '#fde047' : '#fb923c';
+      px(lx, 12 + sag, 3, 3, lit);
+    }
+
+    // Large Panorama Winter Window (left-center, x=48..204)
+    const wx = 48, wy = 32, ww = 156, wh = 104;
+    px(wx - 5, wy - 5, ww + 10, wh + 10, '#4f2f1f');
+    const winSky = ctx.createLinearGradient(0, wy, 0, wy + wh);
+    winSky.addColorStop(0, '#070d24');
+    winSky.addColorStop(0.6, '#13214a');
+    winSky.addColorStop(1, '#1e3a5f');
+    ctx.fillStyle = winSky;
+    ctx.fillRect(wx, wy, ww, wh);
+
+    // Subtle Northern Aurora ribbon outside window
+    for (let ax = wx + 8; ax < wx + ww - 8; ax += 4) {
+      const ay = wy + 22 + Math.sin(ax * 0.06 + t * 0.05) * 6;
+      px(ax, ay, 4, 8, 'rgba(52, 211, 153, 0.25)');
+    }
+    // Crescent moon & stars outside
+    px(wx + 124, wy + 12, 14, 14, '#fef08a');
+    px(wx + 129, wy + 12, 9, 11, '#0c1533');
+    for (let i = 0; i < 14; i++) {
+      px(wx + 10 + (i * 11) % (ww - 20), wy + 8 + (i * 7) % 38, 1, 1, '#f8fafc');
+    }
+    // Snowy mountains & pines outside window
+    px(wx, wy + 72, ww, 32, '#cbd5e1');
+    for (let tx = wx + 8; tx < wx + ww - 10; tx += 18) {
+      px(tx + 4, wy + 52, 4, 22, '#14532d');
+      px(tx, wy + 60, 12, 12, '#166534');
+      px(tx + 2, wy + 54, 8, 5, '#f8fafc');
     }
     // Falling snow outside window
-    for (let i = 0; i < 24; i++) {
-      const sx = wx + ((drops[i].x + t * 0.4) % (ww - 2));
-      const sy = wy + ((drops[i].y + t * 0.9) % (wh - 2));
-      px(sx, sy, 2, 2, '#f8fafc');
+    for (let i = 0; i < snowFlakes.length; i++) {
+      const f = snowFlakes[i];
+      const sx = wx + ((f.x + Math.sin(t * 0.05 + f.p) * 5 + t * 0.3) % (ww - 2));
+      const sy = wy + ((f.y + t * f.sp) % (wh - 2));
+      px(sx, sy, f.sz, f.sz, '#f8fafc');
     }
     // Window crossbars
-    px(wx + ww / 2 - 1, wy, 3, wh, '#523222');
-    px(wx, wy + wh / 2 - 1, ww, 3, '#523222');
+    px(wx + ww / 2 - 2, wy, 4, wh, '#4f2f1f');
+    px(wx, wy + wh / 2 - 2, ww, 4, '#4f2f1f');
 
-    // Stone Hearth & Mantelpiece (right)
-    const fx = 302, fy = 108;
-    px(fx, fy, 106, 94, '#443838');
-    // Brick texture
-    for (let by = fy + 4; by < 198; by += 10) {
-      px(fx + 4 + ((by % 20) ? 8 : 0), by, 14, 5, '#5c4d4d');
-      px(fx + 52, by + 2, 16, 5, '#5c4d4d');
-      px(fx + 82, by, 16, 5, '#5c4d4d');
+    // Stone Hearth & Mantelpiece (right, x=244..394)
+    const fx = 244, fy = 96;
+    // Dynamic flickering firelight halo across room
+    const fireRadius = 115 + Math.sin(t * 0.35) * 10;
+    const fGlow = ctx.createRadialGradient(fx + 74, fy + 76, 8, fx + 74, fy + 76, fireRadius);
+    fGlow.addColorStop(0, 'rgba(251, 146, 60, 0.35)');
+    fGlow.addColorStop(0.5, 'rgba(234, 88, 12, 0.14)');
+    fGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = fGlow;
+    ctx.fillRect(fx - 50, fy - 30, 260, 200);
+
+    px(fx, fy, 150, 102, '#443838');
+    for (let by = fy + 4; by < 194; by += 11) {
+      px(fx + 6 + ((by % 22) ? 10 : 0), by, 18, 6, '#5c4d4d');
+      px(fx + 64, by + 2, 20, 6, '#5c4d4d');
+      px(fx + 114, by, 22, 6, '#5c4d4d');
     }
-    // Wooden mantel shelf
-    px(fx - 6, fy - 6, 118, 8, '#6b3e26');
-
-    // Mantel decorations: 2 flickering candles + steaming mug + small plant
+    // Wooden mantel shelf + decorations
+    px(fx - 8, fy - 7, 166, 9, '#6b3e26');
     const cFlicker = t % 6 < 3 ? '#fef08a' : '#fb923c';
-    px(fx + 10, fy - 18, 5, 12, '#fef3c7');
-    px(fx + 11, fy - 22, 3, 4, cFlicker);
-    px(fx + 22, fy - 15, 5, 9, '#fef3c7');
-    px(fx + 23, fy - 19, 3, 4, cFlicker);
-    // Steaming mug on mantel
-    px(fx + 52, fy - 14, 8, 8, '#e11d48');
-    px(fx + 54, fy - 18 - (t % 8), 2, 2, '#e2e8f0');
-    // Potted plant on mantel
-    px(fx + 82, fy - 13, 10, 7, '#b45309');
-    px(fx + 80, fy - 20, 14, 7, '#22c55e');
+    px(fx + 14, fy - 22, 6, 15, '#fef3c7');
+    px(fx + 15, fy - 27, 4, 5, cFlicker);
+    px(fx + 28, fy - 18, 6, 11, '#fef3c7');
+    px(fx + 29, fy - 23, 4, 5, cFlicker);
+    // Steaming mug
+    px(fx + 68, fy - 16, 10, 9, '#e11d48');
+    px(fx + 71, fy - 21 - (t % 9), 2, 3, 'rgba(248,250,252,0.6)');
+    // Plant
+    px(fx + 118, fy - 16, 12, 9, '#b45309');
+    px(fx + 114, fy - 25, 20, 9, '#22c55e');
 
-    // Firebox opening + glowing logs
-    px(fx + 18, fy + 22, 70, 68, '#140a0a');
-    px(fx + 24, fy + 80, 58, 8, '#451a03'); // logs
-    px(fx + 28, fy + 76, 48, 6, '#7c2d12');
+    // Firebox + Logs + 4-color Realistic Flames
+    px(fx + 26, fy + 24, 98, 72, '#140909');
+    px(fx + 34, fy + 84, 82, 9, '#451a03');
+    px(fx + 40, fy + 79, 68, 7, '#7c2d12');
 
-    // Multi-color animated flames
-    for (let i = 0; i < 11; i++) {
-      const flx = fx + 24 + i * 5;
-      const fh = 16 + Math.floor(Math.sin(t * 0.45 + i * 1.5) * 10 + Math.cos(t * 0.3 + i) * 6);
-      px(flx, fy + 84 - fh, 4, fh, '#ea580c');
-      px(flx + 1, fy + 84 - Math.floor(fh * 0.72), 2, Math.floor(fh * 0.72), '#facc15');
-      if (i > 2 && i < 8) px(flx + 1, fy + 84 - Math.floor(fh * 0.35), 2, Math.floor(fh * 0.35), '#fef9c3');
-    }
-    // Rising sparks/embers
-    for (let i = 0; i < 8; i++) {
-      const ey = fy + 66 - ((t * 2 + i * 9) % 42);
-      const ex = fx + 30 + i * 6 + Math.sin(t * 0.2 + i) * 4;
-      px(ex, ey, 2, 2, '#fde047');
+    for (let i = 0; i < 16; i++) {
+      const flx = fx + 32 + i * 5;
+      const fh = 18 + Math.floor(Math.sin(t * 0.45 + i * 1.4) * 12 + Math.cos(t * 0.3 + i) * 7);
+      px(flx, fy + 88 - fh, 4, fh, '#dc2626');
+      px(flx + 1, fy + 88 - Math.floor(fh * 0.78), 3, Math.floor(fh * 0.78), '#f97316');
+      px(flx + 1, fy + 88 - Math.floor(fh * 0.52), 2, Math.floor(fh * 0.52), '#facc15');
+      if (i > 3 && i < 12) px(flx + 1, fy + 88 - Math.floor(fh * 0.25), 2, Math.floor(fh * 0.25), '#fef9c3');
     }
 
-    // Warm rug & sleeping pixel cat in front of hearth
-    px(222, 206, 96, 18, '#7f1d1d');
-    px(226, 209, 88, 12, '#991b1b');
-    // Sleeping cat (breathing + occasional tail twitch)
-    const breathe = (t % 20 < 10) ? 0 : 1;
-    px(254, 204 - breathe, 18, 9 + breathe, '#fb923c'); // body
-    px(248, 205, 8, 8, '#fdba74'); // head
-    px(248, 202, 2, 3, '#fb923c'); // ear 1
-    px(253, 202, 2, 3, '#fb923c'); // ear 2
-    const tailY = (t % 36 < 6) ? 202 : 206;
-    px(272, tailY, 8, 3, '#ea580c'); // tail
+    // Rising glowing embers
+    for (let i = 0; i < embers.length; i++) {
+      const e = embers[i];
+      const prog = (t * e.sp + e.phase) % 52;
+      const ex = fx + 74 + e.xOff + Math.sin(t * 0.18 + i) * 5;
+      const ey = fy + 74 - prog;
+      px(ex, ey, 2, 2, prog < 26 ? '#fde047' : '#fb923c');
+    }
+
+    // Woven rug + Sleeping Cat in front of fireplace
+    px(176, 204, 152, 22, '#7f1d1d');
+    px(182, 208, 140, 14, '#991b1b');
+    const breathe = (t % 22 < 11) ? 0 : 1;
+    px(228, 202 - breathe, 22, 10 + breathe, '#fb923c');
+    px(220, 203, 10, 9, '#fdba74');
+    px(220, 200, 3, 3, '#fb923c');
+    px(227, 200, 3, 3, '#fb923c');
+    px(250, (t % 40 < 7) ? 200 : 205, 10, 3, '#ea580c');
   }
 
   // =========================================================================
-  // 4. AVS / MILKDROP (240p feedback tunnel + oscilloscope + spectrum histogram)
+  // 4-9. AVS / MILKDROP VISUALIZERS (6 Centered Full-Screen Themes)
   // =========================================================================
   const avsBuf = document.createElement('canvas');
   avsBuf.width = W;
@@ -524,7 +550,6 @@
   const eqPeaks = Array.from({ length: 42 }, function () { return 0; });
   const eqVals = Array.from({ length: 42 }, function () { return 4; });
 
-  // Helper: organic multi-harmonic pseudo-beat spectrum (no raw repetitive sine wave)
   function updateOrganicEq(t, playing) {
     const bassBeat = playing && (t % 11 === 0 || t % 17 === 0);
     for (let b = 0; b < 42; b++) {
@@ -539,7 +564,6 @@
       } else {
         target = Math.floor(2 + (Math.sin(t * 0.08 + b * 0.35) * 0.5 + 0.5) * 6);
       }
-      // Smooth attack / decay
       eqVals[b] = eqVals[b] * 0.55 + target * 0.45;
       if (eqVals[b] > eqPeaks[b]) eqPeaks[b] = eqVals[b];
       else eqPeaks[b] = Math.max(0, eqPeaks[b] - 0.9);
@@ -552,7 +576,6 @@
     actx.fillRect(0, 0, W, H);
   }
 
-  // 4A. AVS: Tunnel (centered, fine points + concentric circle instead of big squares)
   function drawAvs(t) {
     const playing = Boolean(window.__radioIsPlaying);
     const energy = playing ? (0.65 + 0.35 * Math.sin(t * 0.24)) : 0.28;
@@ -560,7 +583,6 @@
     updateOrganicEq(t, playing);
 
     clearAvsFrame(0.18);
-
     actx.save();
     actx.translate(W / 2, H / 2);
     actx.rotate(Math.sin(t * 0.025) * (playing ? 0.028 : 0.01));
@@ -570,13 +592,10 @@
     actx.drawImage(avsWork, -W / 2, -H / 2);
     actx.restore();
 
-    // Centered Superscope / Lissajous oscilloscope (2px fine dots)
     const hue = (t * 4) % 360;
-    const cx = W * 0.5;
-    const cy = H * 0.45;
-    const points = 64;
-    for (let i = 0; i < points; i++) {
-      const a = (i / points) * Math.PI * 2;
+    const cx = W * 0.5, cy = H * 0.45;
+    for (let i = 0; i < 64; i++) {
+      const a = (i / 64) * Math.PI * 2;
       const rad = (28 + 22 * energy) + Math.sin(a * 4 + t * 0.16) * (14 * energy);
       const x = cx + Math.cos(a + t * 0.04) * rad * 1.25;
       const y = cy + Math.sin(a * 3 - t * 0.05) * (rad * 0.78);
@@ -584,33 +603,27 @@
       actx.fillRect(Math.floor(x), Math.floor(y), 2, 2);
     }
 
-    // Full-width 42-band organic spectrum bars
-    const startX = 24;
-    const barW = 7;
     for (let b = 0; b < 42; b++) {
       const val = Math.floor(eqVals[b]);
-      const bx = startX + b * 9;
-      const col = b % 3 === 0 ? '#22d3ee' : (b % 3 === 1 ? '#f472b6' : '#facc15');
-      actx.fillStyle = col;
-      actx.fillRect(bx, H - 10 - val, barW, val);
+      const bx = 24 + b * 9;
+      actx.fillStyle = b % 3 === 0 ? '#22d3ee' : (b % 3 === 1 ? '#f472b6' : '#facc15');
+      actx.fillRect(bx, H - 10 - val, 7, val);
       actx.fillStyle = '#ffffff';
-      actx.fillRect(bx, H - 12 - Math.floor(eqPeaks[b]), barW, 1);
+      actx.fillRect(bx, H - 12 - Math.floor(eqPeaks[b]), 7, 1);
     }
-
     ctx.drawImage(avsBuf, 0, 0);
   }
 
-  // 4B. AVS: Plasma (classic demoscene interference waves)
   function drawAvsPlasma(t) {
     const playing = Boolean(window.__radioIsPlaying);
     const speed = playing ? 0.08 : 0.03;
-    const step = 6; // 6x6 crisp pixel blocks -> super fast (~2800 rects/frame)
+    const step = 6;
     for (let y = 0; y < H; y += step) {
       for (let x = 0; x < W; x += step) {
         const v1 = Math.sin(x * 0.035 + t * speed);
         const v2 = Math.cos(y * 0.045 - t * speed * 1.2);
         const v3 = Math.sin((x + y) * 0.025 + t * speed * 0.7);
-        const v = (v1 + v2 + v3) / 3; // -1 .. 1
+        const v = (v1 + v2 + v3) / 3;
         const hue = Math.floor(((v + 1) * 180 + t * 2) % 360);
         const lit = 24 + Math.floor((v + 1) * 18);
         ctx.fillStyle = 'hsl(' + hue + ', 85%, ' + lit + '%)';
@@ -619,7 +632,6 @@
     }
   }
 
-  // 4C. AVS: Galaxy Vortex (rotating spiral particles with feedback trail)
   function drawAvsSpiral(t) {
     const playing = Boolean(window.__radioIsPlaying);
     clearAvsFrame(0.16);
@@ -631,12 +643,11 @@
     actx.drawImage(avsWork, -W / 2, -H / 2);
     actx.restore();
 
-    const arms = 5;
     const hueBase = (t * 3) % 360;
     for (let i = 0; i < 45; i++) {
-      const arm = i % arms;
+      const arm = i % 5;
       const dist = ((i * 3.8 + t * (playing ? 1.8 : 0.7)) % 130);
-      const angle = (arm * (Math.PI * 2 / arms)) + dist * 0.055 - t * 0.04;
+      const angle = (arm * (Math.PI * 2 / 5)) + dist * 0.055 - t * 0.04;
       const x = W / 2 + Math.cos(angle) * dist * 1.45;
       const y = H / 2 + Math.sin(angle) * dist * 0.85;
       actx.fillStyle = 'hsl(' + ((hueBase + dist * 2) % 360) + ', 95%, 65%)';
@@ -645,7 +656,6 @@
     ctx.drawImage(avsBuf, 0, 0);
   }
 
-  // 4D. AVS: Neon Matrix (digital rain + centered oscilloscope wave)
   const matrixCols = Array.from({ length: 53 }, function (_, i) {
     return { y: rand(i + 500) * H, sp: 1.5 + rand(i + 600) * 3.5 };
   });
@@ -667,7 +677,6 @@
       }
     }
 
-    // Centered bright cyan oscilloscope wave
     const amp = playing ? 28 : 8;
     for (let x = 0; x < W; x += 3) {
       const wy = H / 2 + Math.sin(x * 0.04 + t * 0.25) * amp * Math.cos(x * 0.015 - t * 0.1);
@@ -675,7 +684,6 @@
     }
   }
 
-  // 4E. AVS: Ripples (expanding concentric neon rings + floating orbs)
   function drawAvsRings(t) {
     const playing = Boolean(window.__radioIsPlaying);
     px(0, 0, W, H, '#080716');
@@ -697,7 +705,6 @@
     }
   }
 
-  // 4F. AVS: Warp Speed (3D starfield flying toward viewer)
   const warpStars = Array.from({ length: 70 }, function (_, i) {
     return {
       x: (rand(i + 700) - 0.5) * 2,
@@ -727,90 +734,6 @@
     }
   }
 
-  // =========================================================================
-  // 5. WEATHER LIVE (240p dynamic real-time weather outside)
-  // =========================================================================
-  function drawWeather(t) {
-    const cond = weatherState.condition;
-    const isDay = weatherState.isDay === 1;
-    const isRain = cond === 'Rain' || cond === 'Storm';
-    const isSnow = cond === 'Snow';
-    const isCloudy = cond === 'Cloudy' || cond === 'Fog' || isRain || isSnow;
-
-    if (cond === 'Storm') {
-      [[0, 70, '#0b1021'], [70, 150, '#16203a'], [150, 240, '#1e293b']].forEach(function (b) { px(0, b[0], W, b[1] - b[0], b[2]); });
-    } else if (isDay) {
-      const sky = isCloudy
-        ? [[0, 60, '#334155'], [60, 130, '#475569'], [130, 240, '#64748b']]
-        : [[0, 60, '#1d4ed8'], [60, 130, '#3b82f6'], [130, 240, '#60a5fa']];
-      sky.forEach(function (b) { px(0, b[0], W, b[1] - b[0], b[2]); });
-    } else {
-      [[0, 60, '#070a1c'], [60, 130, '#111836'], [130, 240, '#1e294f']].forEach(function (b) { px(0, b[0], W, b[1] - b[0], b[2]); });
-    }
-
-    if (cond === 'Storm' && (t % 47 === 0 || t % 47 === 2)) {
-      px(0, 0, W, 170, 'rgba(226, 232, 240, 0.35)');
-      px(316, 16, 4, 38, '#fef08a');
-      px(310, 54, 8, 4, '#fef08a');
-      px(310, 58, 4, 36, '#fef08a');
-    }
-
-    if (!isDay && !isRain && !isSnow) {
-      stars.forEach(function (s) { if (s.y < 140 && Math.sin(t * 0.1 + s.p) > 0.15) px(s.x, s.y, 1, 1, '#f8fafc'); });
-    }
-    if (!isRain && !isSnow && cond !== 'Fog') {
-      if (isDay) {
-        px(330, 28, 26, 26, '#fde047');
-        px(335, 33, 16, 16, '#fef08a');
-      } else {
-        px(336, 28, 22, 22, '#e2e8f0');
-        px(344, 28, 14, 16, '#0b1026');
-      }
-    }
-
-    const cloudCount = isCloudy ? 6 : 3;
-    const cloudCol = isRain || cond === 'Storm' ? '#334155' : (isDay ? '#e2e8f0' : '#475569');
-    for (let i = 0; i < cloudCount; i++) {
-      const cx = ((i * 92 + t * (0.25 + i * 0.05)) % (W + 100)) - 80;
-      const cy = 22 + (i % 3) * 24;
-      px(cx + 10, cy, 48, 8, cloudCol);
-      px(cx, cy + 7, 68, 10, cloudCol);
-    }
-
-    const hillCol = isSnow ? '#cbd5e1' : (isDay ? '#166534' : '#0f241d');
-    const groundCol = isSnow ? '#94a3b8' : (isDay ? '#14532d' : '#0b1814');
-    for (let x = 0; x < W; x++) {
-      const hy = 172 - Math.floor(Math.sin(x * 0.02) * 14);
-      px(x, hy, 1, H - hy, hillCol);
-    }
-    px(0, 194, W, 46, groundCol);
-
-    // Cozy house on right
-    px(300, 152, 56, 42, isDay ? '#7c2d12' : '#451a03');
-    for (let r = 0; r < 18; r++) {
-      const rw = 64 - r * 3;
-      px(296 + (64 - rw) / 2, 152 - r, rw, 1, isSnow ? '#f8fafc' : '#991b1b');
-    }
-    const winCol = (!isDay || isRain || isSnow) ? '#fde047' : '#38bdf8';
-    px(312, 165, 10, 11, winCol);
-    px(334, 165, 10, 11, winCol);
-    px(340, 130 - (t % 20), 4, 4, 'rgba(226,232,240,0.45)');
-
-    if (isRain) {
-      drops.forEach(function (d) {
-        d.y = (d.y + d.sp * 1.9) % H;
-        d.x = (d.x - 1.2 + W) % W;
-        px(d.x, d.y, 1, 6, '#7dd3fc');
-      });
-    } else if (isSnow) {
-      drops.forEach(function (d, idx) {
-        d.y = (d.y + d.sp * 0.5) % H;
-        const sx = (d.x + Math.sin(t * 0.08 + idx) * 5 + W) % W;
-        px(sx, d.y, 2, 2, '#f8fafc');
-      });
-    }
-  }
-
   const DRAWERS = {
     space: drawSpace,
     synth: drawSynth,
@@ -820,8 +743,7 @@
     avs_spiral: drawAvsSpiral,
     avs_matrix: drawAvsMatrix,
     avs_rings: drawAvsRings,
-    avs_warp: drawAvsWarp,
-    weather: drawWeather
+    avs_warp: drawAvsWarp
   };
 
   const listeners = [];
@@ -839,19 +761,14 @@
     const activeKey = getActiveKey();
     const foundMode = MODES.find(function (m) { return m.id === currentMode; });
     const label = foundMode ? foundMode.label : 'Auto';
-    let detail = THEME_LABELS[activeKey] || activeKey;
-    if (currentMode === 'weather') {
-      const tempStr = weatherState.temp !== null ? (weatherState.temp + '°C') : '...';
-      detail = tempStr + ' • ' + weatherState.condition + ' • ' + weatherState.city;
-    }
-    return { mode: currentMode, activeKey: activeKey, label: label, detail: detail, weather: weatherState };
+    const detail = THEME_LABELS[activeKey] || activeKey;
+    return { mode: currentMode, activeKey: activeKey, label: label, detail: detail };
   }
 
   function setMode(modeId) {
     if (!MODES.some(function (m) { return m.id === modeId; })) return;
     currentMode = modeId;
     try { localStorage.setItem(STORAGE_THEME, currentMode); } catch (e) {}
-    if (currentMode === 'weather') refreshWeather(false);
     notifyListeners();
   }
 
@@ -875,9 +792,6 @@
     getState: getState,
     onChange: function (fn) { listeners.push(fn); }
   };
-
-  refreshWeather(true);
-  setInterval(function () { refreshWeather(false); }, 15 * 60 * 1000);
 
   let tick = 0;
   let lastFrame = 0;
