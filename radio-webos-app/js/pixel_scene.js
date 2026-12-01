@@ -1,8 +1,9 @@
 (function () {
-  // 426x240 = exact 3x integer pixel scale for 1280x720 (crisp 16-bit pixel art)
+  // 426x240 = exact 3x integer pixel scale for 1280x720
   const W = 426;
   const H = 240;
   const STORAGE_THEME = 'radio_theme_v1';
+  const STORAGE_GEO = 'radio_geo_v1';
 
   const canvas = document.getElementById('pixel-bg');
   if (!canvas) return;
@@ -46,6 +47,93 @@
 
   let stationContext = { category: 'romania', tags: '', name: '' };
 
+  // Live IP Weather + Season State for Cozy Mountain Cabin
+  const envState = {
+    city: 'Bucharest',
+    lat: 44.4268,
+    lon: 26.1025,
+    temp: null,
+    code: 0,
+    isDay: 0,
+    season: detectSeason(null, 0),
+    weather: 'Clear',
+    lastFetch: 0
+  };
+
+  function detectSeason(temp, code) {
+    if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return 'Winter';
+    if (typeof temp === 'number' && temp <= 3) return 'Winter';
+    const m = new Date().getMonth(); // 0=Jan .. 11=Dec
+    if (m === 11 || m === 0 || m === 1) return 'Winter';
+    if (m >= 2 && m <= 4) return 'Spring';
+    if (m >= 5 && m <= 7) return 'Summer';
+    return 'Autumn';
+  }
+
+  function decodeWeather(code) {
+    if (code === 0 || code === 1) return 'Clear';
+    if (code === 2 || code === 3 || code === 45 || code === 48) return 'Cloudy';
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'Rain';
+    if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return 'Snow';
+    if (code >= 95) return 'Storm';
+    return 'Cloudy';
+  }
+
+  async function refreshCabinWeather(force) {
+    const now = Date.now();
+    if (!force && now - envState.lastFetch < 15 * 60 * 1000) return;
+    envState.lastFetch = now;
+
+    try {
+      let geo = null;
+      try {
+        const rawGeo = localStorage.getItem(STORAGE_GEO);
+        if (rawGeo) {
+          const parsed = JSON.parse(rawGeo);
+          if (now - parsed.ts < 6 * 3600 * 1000) geo = parsed;
+        }
+      } catch (e) {}
+
+      if (!geo) {
+        try {
+          const gRes = await fetch('https://get.geojs.io/v1/ip/geo.json');
+          if (gRes.ok) {
+            const gData = await gRes.json();
+            if (gData.latitude && gData.longitude) {
+              geo = {
+                lat: parseFloat(gData.latitude),
+                lon: parseFloat(gData.longitude),
+                city: gData.city || 'Local',
+                ts: now
+              };
+              try { localStorage.setItem(STORAGE_GEO, JSON.stringify(geo)); } catch (e) {}
+            }
+          }
+        } catch (e) {}
+      }
+
+      if (geo) {
+        envState.lat = geo.lat;
+        envState.lon = geo.lon;
+        envState.city = geo.city;
+      }
+
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + envState.lat +
+        '&longitude=' + envState.lon + '&current=temperature_2m,weather_code,is_day&timezone=auto';
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.current) {
+        envState.temp = Math.round(data.current.temperature_2m);
+        envState.code = data.current.weather_code;
+        envState.isDay = data.current.is_day;
+        envState.weather = decodeWeather(envState.code);
+        envState.season = detectSeason(envState.temp, envState.code);
+        notifyListeners();
+      }
+    } catch (e) {}
+  }
+
   function px(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
@@ -56,7 +144,6 @@
     return x - Math.floor(x);
   }
 
-  // Deterministic particles
   const stars = Array.from({ length: 110 }, function (_, i) {
     return {
       x: Math.floor(rand(i + 1) * W),
@@ -76,25 +163,16 @@
     };
   });
 
-  const snowFlakes = Array.from({ length: 65 }, function (_, i) {
+  const particles = Array.from({ length: 75 }, function (_, i) {
     return {
       x: rand(i + 11) * W,
       y: rand(i + 51) * H,
-      sp: 0.45 + rand(i + 91) * 0.9,
+      sp: 0.5 + rand(i + 91) * 1.4,
       sz: (i % 5 === 0) ? 2 : 1,
       p: rand(i + 141) * Math.PI * 2
     };
   });
 
-  const embers = Array.from({ length: 18 }, function (_, i) {
-    return {
-      xOff: (rand(i + 401) - 0.5) * 62,
-      phase: rand(i + 431) * 60,
-      sp: 0.8 + rand(i + 461) * 1.1
-    };
-  });
-
-  // --- Auto Style Matcher ---
   function resolveAutoTheme() {
     const text = ((stationContext.category || '') + ' ' + (stationContext.tags || '') + ' ' + (stationContext.name || '')).toLowerCase();
     if (/(sleep|drone|space|deep space|ambient|meditation|chillstep|electronic|trance|house|club)/.test(text)) {
@@ -107,7 +185,7 @@
   }
 
   // =========================================================================
-  // 1. DEEP SPACE (200% Upgrade: Nebula glow, Binary Pulsar, Tilted Ringed Giant, Fleet)
+  // 1. DEEP SPACE
   // =========================================================================
   const spaceBackdrop = document.createElement('canvas');
   spaceBackdrop.width = W;
@@ -121,14 +199,12 @@
     sctx.fillStyle = bgGrad;
     sctx.fillRect(0, 0, W, H);
 
-    // Rich layered nebula clouds
-    const blobs = [
+    [
       [90, 75, 110, 'rgba(88, 28, 135, 0.28)'],
       [210, 145, 130, 'rgba(30, 58, 138, 0.26)'],
       [320, 65, 95, 'rgba(157, 23, 77, 0.22)'],
       [150, 190, 90, 'rgba(13, 148, 136, 0.16)']
-    ];
-    blobs.forEach(function (b) {
+    ].forEach(function (b) {
       const g = sctx.createRadialGradient(b[0], b[1], 4, b[0], b[1], b[2]);
       g.addColorStop(0, b[3]);
       g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -140,7 +216,6 @@
   function drawSpace(t) {
     ctx.drawImage(spaceBackdrop, 0, 0);
 
-    // Drifting translucent cosmic dust ribbons
     for (let i = 0; i < 6; i++) {
       const dx = ((i * 85 - t * 0.18) % (W + 120) + W + 120) % (W + 120) - 60;
       const dy = 35 + i * 32 + Math.sin(t * 0.02 + i) * 8;
@@ -148,7 +223,6 @@
       ctx.fillRect(Math.floor(dx), Math.floor(dy), 68, 10);
     }
 
-    // 3-layer parallax starfield with cross-flare bright stars
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
       const speed = s.layer === 0 ? 0.08 : (s.layer === 1 ? 0.24 : 0.5);
@@ -164,7 +238,6 @@
       }
     }
 
-    // Distant Binary Pulsar Star (left-top)
     const pulX = 86, pulY = 58;
     const pulGlow = ctx.createRadialGradient(pulX, pulY, 2, pulX, pulY, 26);
     pulGlow.addColorStop(0, 'rgba(103, 232, 249, 0.55)');
@@ -176,7 +249,6 @@
     px(pulX - rayLen, pulY, rayLen * 2, 1, 'rgba(165, 243, 252, 0.65)');
     px(pulX, pulY - rayLen, 1, rayLen * 2, 'rgba(165, 243, 252, 0.65)');
 
-    // Ringed Gas Giant (right-center) with atmospheric halo
     const px0 = 296, py0 = 112, r = 40;
     const pHalo = ctx.createRadialGradient(px0 - 8, py0 - 8, r * 0.7, px0, py0, r * 1.45);
     pHalo.addColorStop(0, 'rgba(167, 139, 250, 0.26)');
@@ -184,7 +256,6 @@
     ctx.fillStyle = pHalo;
     ctx.fillRect(px0 - 65, py0 - 65, 130, 130);
 
-    // Orbiting Moon 1 (behind planet)
     const m1A = t * 0.032;
     const m1x = px0 + Math.cos(m1A) * 76;
     const m1y = py0 + Math.sin(m1A) * 18;
@@ -193,7 +264,6 @@
       px(m1x - 3, m1y - 3, 5, 5, '#cbd5e1');
     }
 
-    // Back Rings (smooth tilted ellipse)
     for (let deg = 180; deg < 360; deg += 2) {
       const rad = (deg * Math.PI) / 180;
       for (let band = 0; band < 3; band++) {
@@ -204,7 +274,6 @@
       }
     }
 
-    // Planet Sphere with banded atmosphere + crescent shadow
     for (let y = -r; y <= r; y++) {
       const hw = Math.floor(Math.sqrt(r * r - y * y));
       const wave = Math.sin(y * 0.22 + t * 0.02);
@@ -215,18 +284,15 @@
       else if (y > 16) col = '#7e22ce';
 
       px(px0 - hw, py0 + y, hw * 2, 1, col);
-      // Smooth crescent shadow on bottom-right
       const litEdge = Math.floor(hw * 0.35 - (y * 0.18));
       if (litEdge < hw) {
         px(px0 + Math.max(-hw, litEdge), py0 + y, hw - Math.max(-hw, litEdge), 1, '#1a0c38');
       }
     }
-    // Animated Great Storm Eye
     const eyeX = px0 - 16 + Math.sin(t * 0.015) * 4;
     px(eyeX, py0 + 8, 10, 5, '#f472b6');
     px(eyeX + 2, py0 + 9, 6, 3, '#fbcfe8');
 
-    // Front Rings (over planet)
     for (let deg = 0; deg <= 180; deg += 2) {
       const rad = (deg * Math.PI) / 180;
       for (let band = 0; band < 3; band++) {
@@ -237,7 +303,6 @@
       }
     }
 
-    // Orbiting Moons in front
     if (Math.sin(m1A) >= 0) {
       px(m1x - 4, m1y - 4, 8, 8, '#94a3b8');
       px(m1x - 3, m1y - 3, 5, 5, '#f8fafc');
@@ -250,7 +315,6 @@
       px(m2x - 2, m2y - 2, 3, 3, '#fef08a');
     }
 
-    // Space Station with rotating solar array & blinking beacon
     const stX = (t * 0.38) % (W + 90) - 45;
     const stY = 38 + Math.sin(t * 0.04) * 4;
     px(stX, stY, 22, 4, '#94a3b8');
@@ -259,22 +323,18 @@
     px(stX + 17, stY - 9, 3, 22, '#0284c7');
     if (t % 12 < 5) px(stX + 10, stY - 7, 2, 2, '#fb7185');
 
-    // Spaceship Squadron flying across with glowing plasma trails
     const shipCycle = t % 190;
     if (shipCycle < 140) {
       const shX = -35 + shipCycle * 3.8;
       const shY = 176 + Math.sin(shipCycle * 0.09) * 6;
-      // Leader ship
       px(shX - 16, shY + 2, 16, 2, t % 2 ? '#22d3ee' : '#38bdf8');
       px(shX, shY, 16, 5, '#f8fafc');
       px(shX + 5, shY - 2, 6, 2, '#38bdf8');
       px(shX + 16, shY + 2, 4, 2, '#cbd5e1');
-      // Wingman
       px(shX - 24, shY - 11, 10, 1, '#38bdf8');
       px(shX - 14, shY - 12, 10, 3, '#cbd5e1');
     }
 
-    // Multi-tail Shooting Comet
     const cometCycle = (t + 65) % 140;
     if (cometCycle < 65) {
       const cx = W - cometCycle * 7.2;
@@ -284,7 +344,6 @@
       px(cx + 14, cy - 2, 14, 1, '#a78bfa');
     }
 
-    // Foreground tumbling asteroid belt
     for (let i = 0; i < asteroids.length; i++) {
       const a = asteroids[i];
       a.x = (a.x - a.sp + W) % W;
@@ -294,244 +353,405 @@
   }
 
   // =========================================================================
-  // 2. SYNTHWAVE (200% Upgrade: Glow Sun, Wireframe Mountains, Dual Cars, EQ)
+  // 2. SYNTHWAVE (Complete High-Craft Refactor: Crisp 3D Grid, Cityscape, Palms, Countach)
   // =========================================================================
+  function drawPalmTree(baseX, baseY, height, flip, sway) {
+    // Curved segmented trunk
+    for (let i = 0; i < height; i++) {
+      const p = i / height;
+      const curve = Math.sin(p * 1.4) * 10 * flip + p * sway;
+      const w = Math.max(2, Math.floor(5 - p * 3));
+      px(baseX + curve - w / 2, baseY - i, w, 2, '#090214');
+    }
+    const topX = baseX + Math.sin(1.4) * 10 * flip + sway;
+    const topY = baseY - height;
+    // 6 graceful arcing fronds
+    const fronds = [
+      [-1, -0.4, 26], [1, -0.4, 26],
+      [-1, 0.15, 30], [1, 0.15, 30],
+      [-0.7, -0.8, 20], [0.7, -0.8, 20]
+    ];
+    ctx.fillStyle = '#090214';
+    fronds.forEach(function (f) {
+      const dir = f[0], lift = f[1], len = f[2];
+      for (let s = 0; s < len; s += 2) {
+        const p = s / len;
+        const fx = topX + dir * s;
+        const fy = topY + lift * s + p * p * 12;
+        const leafH = Math.max(1, Math.floor((1 - p) * 4));
+        ctx.fillRect(Math.floor(fx), Math.floor(fy), 2, leafH);
+      }
+    });
+  }
+
   function drawSynth(t) {
-    // Smooth sunset gradient sky
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, 148);
-    skyGrad.addColorStop(0, '#0d0221');
-    skyGrad.addColorStop(0.45, '#3b0764');
-    skyGrad.addColorStop(0.82, '#be185d');
-    skyGrad.addColorStop(1, '#fb7185');
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, 148);
+    const horiz = 144;
+    const cx = W * 0.56;
+
+    // 1. Deep Retro Sunset Sky
+    const sky = ctx.createLinearGradient(0, 0, 0, horiz);
+    sky.addColorStop(0, '#070114');
+    sky.addColorStop(0.35, '#240548');
+    sky.addColorStop(0.7, '#7e1268');
+    sky.addColorStop(0.92, '#e11d48');
+    sky.addColorStop(1, '#fb923c');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, horiz);
 
     // Stars in upper sky
-    for (let i = 0; i < stars.length; i++) {
+    for (let i = 0; i < 45; i++) {
       const s = stars[i];
-      if (s.y < 82 && Math.sin(t * 0.1 + s.p) > 0) px(s.x, s.y, 1, 1, '#fbcfe8');
-    }
-
-    // Shooting star
-    const ss = t % 120;
-    if (ss < 45) {
-      px(30 + ss * 7, 16 + ss * 0.65, 3, 2, '#fef08a');
-      px(20 + ss * 7, 15 + ss * 0.65, 10, 1, '#f472b6');
-    }
-
-    // Sun Atmospheric Halo + Large Segmented Retro Sun
-    const cx = 256, cy = 102, r = 52;
-    const sunHalo = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.65);
-    sunHalo.addColorStop(0, 'rgba(251, 113, 133, 0.45)');
-    sunHalo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = sunHalo;
-    ctx.fillRect(cx - 90, cy - 90, 180, 180);
-
-    for (let y = -r; y <= r; y++) {
-      if (y > 4 && (y % 7 === 0 || y % 7 === 1)) continue;
-      const hw = Math.floor(Math.sqrt(r * r - y * y));
-      const col = y < -20 ? '#fef08a' : (y < -2 ? '#fb923c' : (y < 18 ? '#f43f5e' : '#db2777'));
-      px(cx - hw, cy + y, hw * 2, 1, col);
-    }
-
-    // Twin Outrun Wireframe Mountain Ranges across full width
-    for (let x = 0; x < W; x++) {
-      const mFar = 136 - Math.floor(Math.abs(Math.sin(x * 0.019)) * 34 + Math.cos(x * 0.045) * 9);
-      px(x, mFar, 1, 148 - mFar, '#240847');
-      if (x % 16 === 0) px(x, mFar, 1, 148 - mFar, 'rgba(192, 132, 252, 0.25)');
-      px(x, mFar, 1, 1, '#e879f9');
-
-      const mNear = 144 - Math.floor(Math.abs(Math.sin(x * 0.032 + 1.4)) * 22);
-      px(x, mNear, 1, 148 - mNear, '#110424');
-      px(x, mNear, 1, 1, '#22d3ee');
-    }
-
-    // Horizon Equalizer Bars across full width
-    const playing = Boolean(window.__radioIsPlaying);
-    for (let i = 0; i < 40; i++) {
-      const bx = 14 + i * 10;
-      const h = playing ? 4 + Math.floor((Math.sin(t * 0.42 + i * 0.7) + 1) * 9) : 2;
-      px(bx, 148 - h, 6, h, i % 2 === 0 ? '#22d3ee' : '#f472b6');
-    }
-
-    // Infinite 3D Perspective Neon Highway
-    px(0, 148, W, 92, '#090216');
-    px(0, 148, W, 2, '#f472b6');
-
-    // Perspective horizontal lines
-    for (let i = 0; i < 11; i++) {
-      const p = ((i + (t * 0.11) % 1) / 11);
-      const gy = 148 + Math.floor(Math.pow(p, 1.9) * 92);
-      px(0, gy, W, 1, 'rgba(236, 72, 153, 0.75)');
-    }
-    // Perspective radial lines
-    for (let i = -12; i <= 12; i++) {
-      const x1 = cx + i * 9;
-      const x2 = cx + i * 44;
-      for (let step = 0; step < 46; step++) {
-        const p = step / 46;
-        px(x1 + (x2 - x1) * p, 148 + p * 92, 1, 2, 'rgba(168, 85, 247, 0.75)');
+      if (s.y < 76 && Math.sin(t * 0.1 + s.p) > -0.1) {
+        px(s.x, s.y, 1, 1, s.col);
       }
     }
 
-    // Center glowing highway dashed lane
-    for (let step = 0; step < 6; step++) {
-      const p = ((step + (t * 0.18) % 1) / 6);
-      const ly = 150 + Math.floor(Math.pow(p, 1.8) * 86);
-      const lh = Math.max(2, Math.floor(p * 8));
-      px(cx - 2, ly, 4, lh, '#fef08a');
+    // 2. Large Glowing Segmented Outrun Sun
+    const sunR = 54;
+    const sunY = horiz - 34;
+    const sunGlow = ctx.createRadialGradient(cx, sunY, sunR * 0.5, cx, sunY, sunR * 1.9);
+    sunGlow.addColorStop(0, 'rgba(251, 146, 60, 0.52)');
+    sunGlow.addColorStop(0.5, 'rgba(225, 29, 72, 0.24)');
+    sunGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(cx - 110, sunY - 110, 220, 220);
+
+    for (let y = -sunR; y <= sunR; y++) {
+      if (sunY + y >= horiz) continue;
+      // Classic horizontal scanline cutouts in lower half
+      if (y > 4 && (y % 7 === 0 || (y > 20 && y % 7 === 1))) continue;
+      const hw = Math.floor(Math.sqrt(sunR * sunR - y * y));
+      const p = (y + sunR) / (sunR * 2);
+      const col = p < 0.35 ? '#fef08a' : (p < 0.58 ? '#fb923c' : (p < 0.8 ? '#f43f5e' : '#db2777'));
+      px(cx - hw, sunY + y, hw * 2, 1, col);
     }
 
-    // Swaying Palm Silhouettes (Left & Right)
-    const sway = Math.floor(Math.sin(t * 0.07) * 2);
-    [[44, 108], [390, 96]].forEach(function (palm) {
-      const pxX = palm[0], pxY = palm[1];
-      px(pxX, pxY, 5, 52, '#070212');
-      px(pxX - 18 + sway, pxY - 4, 20, 3, '#070212');
-      px(pxX + 2 + sway, pxY - 4, 22, 3, '#070212');
-      px(pxX - 14 + sway, pxY - 10, 16, 3, '#070212');
-      px(pxX + 2 + sway, pxY - 10, 18, 3, '#070212');
+    // 3. Layered Shaded Mountains with Neon Rim-Lighting
+    ctx.beginPath();
+    ctx.moveTo(0, horiz);
+    const peaks = [
+      [0, 124], [38, 98], [76, 118], [122, 88], [164, 114],
+      [205, 128], [278, 126], [326, 92], [368, 114], [404, 96], [W, 120]
+    ];
+    peaks.forEach(function (pt) { ctx.lineTo(pt[0], pt[1]); });
+    ctx.lineTo(W, horiz);
+    ctx.closePath();
+    const mGrad = ctx.createLinearGradient(0, 88, 0, horiz);
+    mGrad.addColorStop(0, '#3b0764');
+    mGrad.addColorStop(1, '#120329');
+    ctx.fillStyle = mGrad;
+    ctx.fill();
+
+    // Neon rim along mountain crest
+    ctx.strokeStyle = '#e879f9';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    peaks.forEach(function (pt, idx) {
+      if (idx === 0) ctx.moveTo(pt[0], pt[1]);
+      else ctx.lineTo(pt[0], pt[1]);
+    });
+    ctx.stroke();
+
+    // 4. Distant Cyberpunk City Skyline along horizon
+    for (let bx = 10; bx < W - 10; bx += 14) {
+      if (Math.abs(bx - cx) < 44) continue; // keep sun valley open
+      const bh = 8 + Math.floor(rand(bx * 3) * 18);
+      px(bx, horiz - bh, 11, bh, '#0b031c');
+      if (rand(bx * 7) > 0.35) {
+        px(bx + 2, horiz - bh + 3, 2, 2, '#22d3ee');
+        px(bx + 6, horiz - bh + 7, 2, 2, '#f472b6');
+      }
+    }
+
+    // 5. Crisp 3D Perspective Neon Grid (true vector lines -> zero jagged dots!)
+    const floorGrad = ctx.createLinearGradient(0, horiz, 0, H);
+    floorGrad.addColorStop(0, '#1a0638');
+    floorGrad.addColorStop(0.25, '#0b021d');
+    floorGrad.addColorStop(1, '#04010a');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, horiz, W, H - horiz);
+
+    // Horizon glow line
+    px(0, horiz, W, 2, '#22d3ee');
+
+    // Radial perspective lines
+    ctx.strokeStyle = 'rgba(236, 72, 153, 0.55)';
+    ctx.lineWidth = 1;
+    for (let i = -14; i <= 14; i++) {
+      ctx.beginPath();
+      ctx.moveTo(cx + i * 10, horiz);
+      ctx.lineTo(cx + i * 52, H);
+      ctx.stroke();
+    }
+
+    // Scrolling horizontal grid lines
+    const speed = Boolean(window.__radioIsPlaying) ? 0.14 : 0.06;
+    for (let i = 0; i < 12; i++) {
+      const p = ((i + (t * speed) % 1) / 12);
+      const gy = horiz + Math.pow(p, 2.1) * (H - horiz);
+      ctx.strokeStyle = 'rgba(34, 211, 238, ' + (0.25 + p * 0.65).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.moveTo(0, Math.floor(gy) + 0.5);
+      ctx.lineTo(W, Math.floor(gy) + 0.5);
+      ctx.stroke();
+    }
+
+    // 6. Swaying Curved Palm Trees on Left & Right
+    const sway = Math.sin(t * 0.06) * 2.5;
+    drawPalmTree(34, 188, 74, 1, sway);
+    drawPalmTree(398, 194, 86, -1, -sway);
+
+    // 7. Detailed Retro Sports Car (Countach/DeLorean) cruising down the neon grid
+    const carX = cx + Math.sin(t * 0.04) * 32;
+    const carY = 194 + Math.sin(t * 0.25) * 1;
+    // Underglow reflection
+    const cGlow = ctx.createRadialGradient(carX, carY + 8, 4, carX, carY + 8, 34);
+    cGlow.addColorStop(0, 'rgba(34, 211, 238, 0.45)');
+    cGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = cGlow;
+    ctx.fillRect(carX - 36, carY - 4, 72, 24);
+
+    // Tires
+    px(carX - 24, carY + 5, 8, 6, '#05050a');
+    px(carX + 16, carY + 5, 8, 6, '#05050a');
+    // Lower body
+    px(carX - 26, carY - 2, 52, 8, '#1e1b4b');
+    px(carX - 24, carY - 3, 48, 2, '#4338ca');
+    // Angled cabin + rear louvers
+    px(carX - 18, carY - 9, 36, 7, '#312e81');
+    px(carX - 14, carY - 8, 28, 4, '#0f172a');
+    px(carX - 12, carY - 7, 24, 1, '#22d3ee');
+    px(carX - 12, carY - 5, 24, 1, '#22d3ee');
+    // Rear wing
+    px(carX - 24, carY - 7, 48, 2, '#6366f1');
+    // Glowing neon tail lights
+    px(carX - 23, carY, 12, 3, '#f43f5e');
+    px(carX + 11, carY, 12, 3, '#f43f5e');
+    px(carX - 21, carY + 1, 8, 1, '#fecdd3');
+    px(carX + 13, carY + 1, 8, 1, '#fecdd3');
+    px(carX - 6, carY + 1, 12, 3, '#e2e8f0');
+  }
+
+  // =========================================================================
+  // 3. COZY MOUNTAIN CABIN (Complete Refactor: Live IP Weather & Season!)
+  // =========================================================================
+  function drawCabinTree(tx, ty, h, season, isNight) {
+    const trunkCol = isNight ? '#1c120d' : '#3f271c';
+    px(tx - 2, ty - 8, 4, 10, trunkCol);
+
+    let cDark = '#0f3d26', cMid = '#166534', cTop = '#22c55e';
+    if (season === 'Winter') {
+      cDark = '#0f2e24'; cMid = '#14532d'; cTop = '#e2e8f0'; // snow-laden tips
+    } else if (season === 'Autumn') {
+      cDark = '#7c2d12'; cMid = '#c2410c'; cTop = '#f59e0b';
+    } else if (season === 'Spring') {
+      cDark = '#831843'; cMid = '#db2777'; cTop = '#fbcfe8'; // sakura/blossom
+    }
+
+    // 3-tier pine/mountain tree silhouette
+    for (let tier = 0; tier < 3; tier++) {
+      const tierY = ty - 8 - tier * Math.floor(h * 0.25);
+      const tierW = Math.floor((h * 0.55) * (1 - tier * 0.22));
+      const tierH = Math.floor(h * 0.35);
+      for (let row = 0; row < tierH; row++) {
+        const rw = Math.max(2, Math.floor((row / tierH) * tierW));
+        const col = row < 3 && season === 'Winter' ? cTop : (row < tierH * 0.5 ? cMid : cDark);
+        px(tx - rw / 2, tierY - tierH + row, rw, 1, col);
+      }
+    }
+  }
+
+  function drawFireplace(t) {
+    const season = envState.season;
+    const weather = envState.weather;
+    const isDay = envState.isDay === 1;
+    const isNight = !isDay;
+    const isRain = weather === 'Rain' || weather === 'Storm';
+    const isSnow = weather === 'Snow' || (season === 'Winter' && !isRain && weather !== 'Clear');
+
+    // 1. Dynamic Sky by Time of Day & Weather
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, 155);
+    if (weather === 'Storm') {
+      skyGrad.addColorStop(0, '#090c18');
+      skyGrad.addColorStop(1, '#1e293b');
+    } else if (isNight) {
+      skyGrad.addColorStop(0, '#040818');
+      skyGrad.addColorStop(0.55, '#0f1b3d');
+      skyGrad.addColorStop(1, '#1e2952');
+    } else if (season === 'Autumn') {
+      skyGrad.addColorStop(0, '#1e3a5f');
+      skyGrad.addColorStop(0.65, '#9a3412');
+      skyGrad.addColorStop(1, '#fdba74');
+    } else if (season === 'Winter') {
+      skyGrad.addColorStop(0, '#1e293b');
+      skyGrad.addColorStop(0.6, '#475569');
+      skyGrad.addColorStop(1, '#94a3b8');
+    } else {
+      skyGrad.addColorStop(0, '#0284c7');
+      skyGrad.addColorStop(0.65, '#38bdf8');
+      skyGrad.addColorStop(1, '#bae6fd');
+    }
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, 165);
+
+    // Storm Lightning
+    if (weather === 'Storm' && (t % 49 === 0 || t % 49 === 2)) {
+      px(0, 0, W, 150, 'rgba(248, 250, 252, 0.35)');
+      px(110, 8, 3, 42, '#fef08a');
+      px(105, 50, 8, 3, '#fef08a');
+      px(105, 53, 3, 32, '#fef08a');
+    }
+
+    // Stars & Moon / Sun
+    if (isNight && weather !== 'Storm') {
+      for (let i = 0; i < 42; i++) {
+        const s = stars[i];
+        if (s.y < 110 && Math.sin(t * 0.1 + s.p) > 0) px(s.x, s.y, 1, 1, s.col);
+      }
+      // Crescent Moon
+      px(354, 22, 18, 18, '#fef08a');
+      px(360, 22, 12, 14, '#09122b');
+    } else if (isDay && !isRain && weather !== 'Storm') {
+      px(350, 24, 22, 22, '#fde047');
+      px(354, 28, 14, 14, '#fef9c3');
+    }
+
+    // Drifting Volumetric Clouds
+    const cloudCount = (isRain || weather === 'Cloudy' || weather === 'Storm') ? 6 : 3;
+    const cCol1 = (isRain || weather === 'Storm') ? '#334155' : (isNight ? '#1e294b' : '#f1f5f9');
+    const cCol2 = (isRain || weather === 'Storm') ? '#475569' : (isNight ? '#334155' : '#cbd5e1');
+    for (let i = 0; i < cloudCount; i++) {
+      const cx = ((i * 96 + t * (0.18 + i * 0.04)) % (W + 100)) - 80;
+      const cy = 18 + (i % 3) * 20;
+      px(cx + 12, cy, 44, 7, cCol1);
+      px(cx, cy + 6, 68, 9, cCol2);
+    }
+
+    // 2. Majestic Alpine Mountain Peaks (far + mid)
+    const mFarCol = isNight ? '#16203c' : '#475569';
+    const snowCap = isNight ? '#94a3b8' : '#f8fafc';
+    const mPts = [[0, 145], [52, 84], [108, 126], [174, 68], [240, 122], [308, 76], [372, 120], [W, 92]];
+    ctx.beginPath();
+    ctx.moveTo(0, 170);
+    mPts.forEach(function (pt) { ctx.lineTo(pt[0], pt[1]); });
+    ctx.lineTo(W, 170);
+    ctx.closePath();
+    ctx.fillStyle = mFarCol;
+    ctx.fill();
+
+    // Snow caps on peaks (always in Winter/Spring/Autumn, or high peaks in Summer)
+    [mPts[1], mPts[3], mPts[5]].forEach(function (pk) {
+      ctx.beginPath();
+      ctx.moveTo(pk[0], pk[1]);
+      ctx.lineTo(pk[0] - 18, pk[1] + 22);
+      ctx.lineTo(pk[0] + 18, pk[1] + 22);
+      ctx.closePath();
+      ctx.fillStyle = snowCap;
+      ctx.fill();
     });
 
-    // Retro DeLorean cruising on the highway
-    const carX = cx - 22 + Math.sin(t * 0.045) * 28;
-    const carY = 188 + Math.sin(t * 0.25) * 1;
-    px(carX, carY, 48, 11, '#1e1b4b');
-    px(carX + 7, carY - 7, 34, 7, '#312e81');
-    px(carX + 10, carY - 5, 28, 4, '#22d3ee'); // rear louver tint
-    px(carX + 3, carY + 3, 11, 3, '#f43f5e'); // tail light L
-    px(carX + 34, carY + 3, 11, 3, '#f43f5e'); // tail light R
-    px(carX + 17, carY + 4, 14, 3, '#f8fafc');
-    px(carX + 2, carY + 12, 44, 2, '#22d3ee'); // cyan underglow
+    // 3. Rolling Meadow / Snowy Slope + Pine Forest
+    let groundCol = '#14532d', groundHi = '#166534';
+    if (season === 'Winter') { groundCol = '#cbd5e1'; groundHi = '#f1f5f9'; }
+    else if (season === 'Autumn') { groundCol = '#78350f'; groundHi = '#b45309'; }
+    else if (season === 'Spring') { groundCol = '#15803d'; groundHi = '#22c55e'; }
+    if (isNight && season !== 'Winter') { groundCol = '#092416'; groundHi = '#0f3822'; }
+    else if (isNight && season === 'Winter') { groundCol = '#64748b'; groundHi = '#94a3b8'; }
+
+    for (let x = 0; x < W; x++) {
+      const gy = 158 - Math.floor(Math.sin(x * 0.018) * 10);
+      px(x, gy, 1, H - gy, groundCol);
+      px(x, gy, 1, 4, groundHi);
+    }
+
+    // Forest trees framing the valley
+    [28, 64, 102, 148, 376, 408].forEach(function (tx, idx) {
+      drawCabinTree(tx, 166 + (idx % 2) * 8, 42 + (idx % 3) * 10, season, isNight);
+    });
+
+    // 4. Detailed Wooden Mountain Chalet / Cabin (right-center x=230..346)
+    const cx0 = 236, cy0 = 122;
+    // Chimney + Animated Smoke
+    px(cx0 + 78, cy0 - 24, 12, 34, '#57534e');
+    for (let s = 0; s < 5; s++) {
+      const prog = ((t * 0.6 + s * 11) % 55);
+      const smX = cx0 + 82 + Math.sin(prog * 0.12) * 6 + prog * 0.25;
+      const smY = cy0 - 26 - prog;
+      const smSz = 4 + Math.floor(prog * 0.12);
+      ctx.fillStyle = 'rgba(226, 232, 240, ' + Math.max(0.08, 0.5 - prog / 110).toFixed(2) + ')';
+      ctx.fillRect(Math.floor(smX), Math.floor(smY), smSz, smSz);
+    }
+
+    // Cabin log walls
+    px(cx0, cy0 + 16, 104, 50, '#5c341d');
+    for (let wy = cy0 + 20; wy < cy0 + 66; wy += 6) {
+      px(cx0, wy, 104, 1, '#3b2010');
+    }
+    // Pitched Chalet Roof + Snow/Eaves
+    for (let r = 0; r < 24; r++) {
+      const rw = 116 - r * 4;
+      const rx = cx0 - 6 + r * 2;
+      px(rx, cy0 + 16 - r, rw, 1, season === 'Winter' ? '#f8fafc' : '#451a03');
+      if (season === 'Winter' && r < 4) px(rx, cy0 + 17 - r, rw, 1, '#cbd5e1');
+    }
+
+    // Warm Glowing Cabin Windows + Door + Porch Lantern
+    const winFlicker = (t % 16 < 4) ? '#fde047' : '#fbbf24';
+    const glowSpill = ctx.createRadialGradient(cx0 + 52, cy0 + 46, 8, cx0 + 52, cy0 + 46, 78);
+    glowSpill.addColorStop(0, isNight ? 'rgba(251, 191, 36, 0.42)' : 'rgba(251, 191, 36, 0.18)');
+    glowSpill.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glowSpill;
+    ctx.fillRect(cx0 - 30, cy0, 170, 120);
+
+    // Left & Right Paned Windows
+    [cx0 + 14, cx0 + 70].forEach(function (wx) {
+      px(wx - 1, cy0 + 28, 20, 18, '#29150b');
+      px(wx, cy0 + 29, 18, 16, winFlicker);
+      px(wx + 8, cy0 + 29, 2, 16, '#29150b');
+      px(wx, cy0 + 36, 18, 2, '#29150b');
+    });
+    // Wooden Door + Porch Lantern
+    px(cx0 + 44, cy0 + 36, 16, 30, '#361c0e');
+    px(cx0 + 47, cy0 + 40, 10, 8, '#f59e0b');
+    px(cx0 + 38, cy0 + 36, 4, 6, '#fef08a'); // lantern
+
+    // 5. Season / Weather Atmospheric Particles across the mountain valley
+    if (isRain) {
+      particles.forEach(function (p) {
+        p.y = (p.y + p.sp * 3.5) % H;
+        p.x = (p.x - 1.5 + W) % W;
+        px(p.x, p.y, 1, 6, '#7dd3fc');
+      });
+    } else if (isSnow) {
+      particles.forEach(function (p) {
+        p.y = (p.y + p.sp * 0.65) % H;
+        const sx = (p.x + Math.sin(t * 0.05 + p.p) * 5 + W) % W;
+        px(sx, p.y, p.sz, p.sz, '#f8fafc');
+      });
+    } else if (season === 'Autumn') {
+      particles.slice(0, 32).forEach(function (p, idx) {
+        p.y = (p.y + p.sp * 0.55) % H;
+        const lx = (p.x + Math.sin(t * 0.06 + p.p) * 8 + t * 0.4) % W;
+        px(lx, p.y, 2, 2, idx % 2 === 0 ? '#f59e0b' : '#dc2626');
+      });
+    } else if (season === 'Spring') {
+      particles.slice(0, 30).forEach(function (p) {
+        p.y = (p.y + p.sp * 0.5) % H;
+        const sx = (p.x + Math.sin(t * 0.05 + p.p) * 6 + t * 0.3) % W;
+        px(sx, p.y, 2, 2, '#fbcfe8');
+      });
+    } else if (season === 'Summer' && isNight) {
+      // Glowing Fireflies around cabin
+      for (let i = 0; i < 18; i++) {
+        const fx = 60 + ((i * 21) % 320) + Math.sin(t * 0.07 + i) * 8;
+        const fy = 148 + Math.cos(t * 0.06 + i * 2) * 18;
+        if (Math.sin(t * 0.16 + i) > 0.1) px(fx, fy, 2, 2, '#fde047');
+      }
+    }
   }
 
   // =========================================================================
-  // 3. COZY CABIN (200% Upgrade: Panorama Snowy Window, Fairy Lights, Fire Glow, Cat)
-  // =========================================================================
-  function drawFireplace(t) {
-    // Rich log cabin wall + floor
-    px(0, 0, W, H, '#24140e');
-    for (let y = 0; y < 194; y += 16) {
-      px(0, y, W, 2, '#3b2318');
-      px(0, y + 14, W, 1, '#140b07');
-    }
-    px(0, 194, W, 46, '#2d1a11');
-    for (let x = 0; x < W; x += 38) px(x, 194, 2, 46, '#1a0e09');
-
-    // Warm string fairy lights draped across top ceiling beam
-    px(0, 10, W, 2, '#1a0e09');
-    for (let lx = 18; lx < W - 18; lx += 22) {
-      const sag = Math.floor(Math.sin((lx / W) * Math.PI * 3) * 4);
-      const lit = ((lx + Math.floor(t / 8)) % 44 < 22) ? '#fde047' : '#fb923c';
-      px(lx, 12 + sag, 3, 3, lit);
-    }
-
-    // Large Panorama Winter Window (left-center, x=48..204)
-    const wx = 48, wy = 32, ww = 156, wh = 104;
-    px(wx - 5, wy - 5, ww + 10, wh + 10, '#4f2f1f');
-    const winSky = ctx.createLinearGradient(0, wy, 0, wy + wh);
-    winSky.addColorStop(0, '#070d24');
-    winSky.addColorStop(0.6, '#13214a');
-    winSky.addColorStop(1, '#1e3a5f');
-    ctx.fillStyle = winSky;
-    ctx.fillRect(wx, wy, ww, wh);
-
-    // Subtle Northern Aurora ribbon outside window
-    for (let ax = wx + 8; ax < wx + ww - 8; ax += 4) {
-      const ay = wy + 22 + Math.sin(ax * 0.06 + t * 0.05) * 6;
-      px(ax, ay, 4, 8, 'rgba(52, 211, 153, 0.25)');
-    }
-    // Crescent moon & stars outside
-    px(wx + 124, wy + 12, 14, 14, '#fef08a');
-    px(wx + 129, wy + 12, 9, 11, '#0c1533');
-    for (let i = 0; i < 14; i++) {
-      px(wx + 10 + (i * 11) % (ww - 20), wy + 8 + (i * 7) % 38, 1, 1, '#f8fafc');
-    }
-    // Snowy mountains & pines outside window
-    px(wx, wy + 72, ww, 32, '#cbd5e1');
-    for (let tx = wx + 8; tx < wx + ww - 10; tx += 18) {
-      px(tx + 4, wy + 52, 4, 22, '#14532d');
-      px(tx, wy + 60, 12, 12, '#166534');
-      px(tx + 2, wy + 54, 8, 5, '#f8fafc');
-    }
-    // Falling snow outside window
-    for (let i = 0; i < snowFlakes.length; i++) {
-      const f = snowFlakes[i];
-      const sx = wx + ((f.x + Math.sin(t * 0.05 + f.p) * 5 + t * 0.3) % (ww - 2));
-      const sy = wy + ((f.y + t * f.sp) % (wh - 2));
-      px(sx, sy, f.sz, f.sz, '#f8fafc');
-    }
-    // Window crossbars
-    px(wx + ww / 2 - 2, wy, 4, wh, '#4f2f1f');
-    px(wx, wy + wh / 2 - 2, ww, 4, '#4f2f1f');
-
-    // Stone Hearth & Mantelpiece (right, x=244..394)
-    const fx = 244, fy = 96;
-    // Dynamic flickering firelight halo across room
-    const fireRadius = 115 + Math.sin(t * 0.35) * 10;
-    const fGlow = ctx.createRadialGradient(fx + 74, fy + 76, 8, fx + 74, fy + 76, fireRadius);
-    fGlow.addColorStop(0, 'rgba(251, 146, 60, 0.35)');
-    fGlow.addColorStop(0.5, 'rgba(234, 88, 12, 0.14)');
-    fGlow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = fGlow;
-    ctx.fillRect(fx - 50, fy - 30, 260, 200);
-
-    px(fx, fy, 150, 102, '#443838');
-    for (let by = fy + 4; by < 194; by += 11) {
-      px(fx + 6 + ((by % 22) ? 10 : 0), by, 18, 6, '#5c4d4d');
-      px(fx + 64, by + 2, 20, 6, '#5c4d4d');
-      px(fx + 114, by, 22, 6, '#5c4d4d');
-    }
-    // Wooden mantel shelf + decorations
-    px(fx - 8, fy - 7, 166, 9, '#6b3e26');
-    const cFlicker = t % 6 < 3 ? '#fef08a' : '#fb923c';
-    px(fx + 14, fy - 22, 6, 15, '#fef3c7');
-    px(fx + 15, fy - 27, 4, 5, cFlicker);
-    px(fx + 28, fy - 18, 6, 11, '#fef3c7');
-    px(fx + 29, fy - 23, 4, 5, cFlicker);
-    // Steaming mug
-    px(fx + 68, fy - 16, 10, 9, '#e11d48');
-    px(fx + 71, fy - 21 - (t % 9), 2, 3, 'rgba(248,250,252,0.6)');
-    // Plant
-    px(fx + 118, fy - 16, 12, 9, '#b45309');
-    px(fx + 114, fy - 25, 20, 9, '#22c55e');
-
-    // Firebox + Logs + 4-color Realistic Flames
-    px(fx + 26, fy + 24, 98, 72, '#140909');
-    px(fx + 34, fy + 84, 82, 9, '#451a03');
-    px(fx + 40, fy + 79, 68, 7, '#7c2d12');
-
-    for (let i = 0; i < 16; i++) {
-      const flx = fx + 32 + i * 5;
-      const fh = 18 + Math.floor(Math.sin(t * 0.45 + i * 1.4) * 12 + Math.cos(t * 0.3 + i) * 7);
-      px(flx, fy + 88 - fh, 4, fh, '#dc2626');
-      px(flx + 1, fy + 88 - Math.floor(fh * 0.78), 3, Math.floor(fh * 0.78), '#f97316');
-      px(flx + 1, fy + 88 - Math.floor(fh * 0.52), 2, Math.floor(fh * 0.52), '#facc15');
-      if (i > 3 && i < 12) px(flx + 1, fy + 88 - Math.floor(fh * 0.25), 2, Math.floor(fh * 0.25), '#fef9c3');
-    }
-
-    // Rising glowing embers
-    for (let i = 0; i < embers.length; i++) {
-      const e = embers[i];
-      const prog = (t * e.sp + e.phase) % 52;
-      const ex = fx + 74 + e.xOff + Math.sin(t * 0.18 + i) * 5;
-      const ey = fy + 74 - prog;
-      px(ex, ey, 2, 2, prog < 26 ? '#fde047' : '#fb923c');
-    }
-
-    // Woven rug + Sleeping Cat in front of fireplace
-    px(176, 204, 152, 22, '#7f1d1d');
-    px(182, 208, 140, 14, '#991b1b');
-    const breathe = (t % 22 < 11) ? 0 : 1;
-    px(228, 202 - breathe, 22, 10 + breathe, '#fb923c');
-    px(220, 203, 10, 9, '#fdba74');
-    px(220, 200, 3, 3, '#fb923c');
-    px(227, 200, 3, 3, '#fb923c');
-    px(250, (t % 40 < 7) ? 200 : 205, 10, 3, '#ea580c');
-  }
-
-  // =========================================================================
-  // 4-9. AVS / MILKDROP VISUALIZERS (6 Centered Full-Screen Themes)
+  // 4-9. AVS / MILKDROP VISUALIZERS
   // =========================================================================
   const avsBuf = document.createElement('canvas');
   avsBuf.width = W;
@@ -761,7 +981,11 @@
     const activeKey = getActiveKey();
     const foundMode = MODES.find(function (m) { return m.id === currentMode; });
     const label = foundMode ? foundMode.label : 'Auto';
-    const detail = THEME_LABELS[activeKey] || activeKey;
+    let detail = THEME_LABELS[activeKey] || activeKey;
+    if (activeKey === 'fireplace') {
+      const tStr = envState.temp !== null ? (' ' + envState.temp + '°C') : '';
+      detail = 'Cabin (' + envState.season + tStr + ' • ' + envState.city + ')';
+    }
     return { mode: currentMode, activeKey: activeKey, label: label, detail: detail };
   }
 
@@ -769,6 +993,7 @@
     if (!MODES.some(function (m) { return m.id === modeId; })) return;
     currentMode = modeId;
     try { localStorage.setItem(STORAGE_THEME, currentMode); } catch (e) {}
+    if (currentMode === 'fireplace') refreshCabinWeather(false);
     notifyListeners();
   }
 
@@ -792,6 +1017,9 @@
     getState: getState,
     onChange: function (fn) { listeners.push(fn); }
   };
+
+  refreshCabinWeather(true);
+  setInterval(function () { refreshCabinWeather(false); }, 15 * 60 * 1000);
 
   let tick = 0;
   let lastFrame = 0;
