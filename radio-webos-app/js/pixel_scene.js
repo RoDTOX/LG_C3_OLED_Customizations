@@ -17,7 +17,12 @@
     { id: 'space', label: 'Deep Space' },
     { id: 'synth', label: 'Synthwave' },
     { id: 'fireplace', label: 'Cozy Cabin' },
-    { id: 'avs', label: 'AVS / MilkDrop' },
+    { id: 'avs', label: 'AVS: Tunnel' },
+    { id: 'avs_plasma', label: 'AVS: Plasma' },
+    { id: 'avs_spiral', label: 'AVS: Vortex' },
+    { id: 'avs_matrix', label: 'AVS: Matrix' },
+    { id: 'avs_rings', label: 'AVS: Ripples' },
+    { id: 'avs_warp', label: 'AVS: Warp' },
     { id: 'weather', label: 'Weather Live' }
   ];
 
@@ -25,7 +30,12 @@
     space: 'Deep Space',
     synth: 'Synthwave',
     fireplace: 'Cozy Cabin',
-    avs: 'AVS / MilkDrop',
+    avs: 'AVS: Tunnel',
+    avs_plasma: 'AVS: Plasma',
+    avs_spiral: 'AVS: Vortex',
+    avs_matrix: 'AVS: Matrix',
+    avs_rings: 'AVS: Ripples',
+    avs_warp: 'AVS: Warp',
     weather: 'Weather Live'
   };
 
@@ -511,69 +521,210 @@
   const wctx = avsWork.getContext('2d', { alpha: false });
   wctx.imageSmoothingEnabled = false;
 
-  const eqPeaks = Array.from({ length: 24 }, function () { return 0; });
+  const eqPeaks = Array.from({ length: 42 }, function () { return 0; });
+  const eqVals = Array.from({ length: 42 }, function () { return 4; });
 
+  // Helper: organic multi-harmonic pseudo-beat spectrum (no raw repetitive sine wave)
+  function updateOrganicEq(t, playing) {
+    const bassBeat = playing && (t % 11 === 0 || t % 17 === 0);
+    for (let b = 0; b < 42; b++) {
+      let target = 3;
+      if (playing) {
+        const band = b / 42;
+        const bassBoost = band < 0.25 && bassBeat ? 26 : 0;
+        const h1 = Math.sin(t * 0.29 + b * 0.41) * 0.5 + 0.5;
+        const h2 = Math.cos(t * 0.53 - b * 0.77) * 0.5 + 0.5;
+        const jitter = rand(t * 13 + b * 7) * 14;
+        target = Math.floor(4 + h1 * 18 + h2 * 12 + jitter + bassBoost * (1 - band * 2));
+      } else {
+        target = Math.floor(2 + (Math.sin(t * 0.08 + b * 0.35) * 0.5 + 0.5) * 6);
+      }
+      // Smooth attack / decay
+      eqVals[b] = eqVals[b] * 0.55 + target * 0.45;
+      if (eqVals[b] > eqPeaks[b]) eqPeaks[b] = eqVals[b];
+      else eqPeaks[b] = Math.max(0, eqPeaks[b] - 0.9);
+    }
+  }
+
+  function clearAvsFrame(alpha) {
+    wctx.drawImage(avsBuf, 0, 0);
+    actx.fillStyle = 'rgba(6, 4, 16, ' + alpha + ')';
+    actx.fillRect(0, 0, W, H);
+  }
+
+  // 4A. AVS: Tunnel (centered, fine points + concentric circle instead of big squares)
   function drawAvs(t) {
     const playing = Boolean(window.__radioIsPlaying);
-    const energy = playing ? (0.65 + 0.35 * Math.sin(t * 0.28)) : 0.25;
-    const beat = playing && (t % 12 === 0);
+    const energy = playing ? (0.65 + 0.35 * Math.sin(t * 0.24)) : 0.28;
+    const beat = playing && (t % 14 === 0);
+    updateOrganicEq(t, playing);
 
-    // 1. Copy previous frame to work buffer, then feedback-zoom+rotate back into avsBuf
-    wctx.drawImage(avsBuf, 0, 0);
-    actx.fillStyle = 'rgba(6, 4, 16, 0.16)';
-    actx.fillRect(0, 0, W, H);
+    clearAvsFrame(0.18);
 
     actx.save();
     actx.translate(W / 2, H / 2);
-    actx.rotate(Math.sin(t * 0.025) * (playing ? 0.032 : 0.012));
-    const zoom = playing ? (beat ? 1.06 : 1.035) : 1.018;
+    actx.rotate(Math.sin(t * 0.025) * (playing ? 0.028 : 0.01));
+    const zoom = playing ? (beat ? 1.045 : 1.028) : 1.015;
     actx.scale(zoom, zoom);
+    actx.globalAlpha = 0.84;
+    actx.drawImage(avsWork, -W / 2, -H / 2);
+    actx.restore();
+
+    // Centered Superscope / Lissajous oscilloscope (2px fine dots)
+    const hue = (t * 4) % 360;
+    const cx = W * 0.5;
+    const cy = H * 0.45;
+    const points = 64;
+    for (let i = 0; i < points; i++) {
+      const a = (i / points) * Math.PI * 2;
+      const rad = (28 + 22 * energy) + Math.sin(a * 4 + t * 0.16) * (14 * energy);
+      const x = cx + Math.cos(a + t * 0.04) * rad * 1.25;
+      const y = cy + Math.sin(a * 3 - t * 0.05) * (rad * 0.78);
+      actx.fillStyle = 'hsl(' + ((hue + i * 5) % 360) + ', 95%, 64%)';
+      actx.fillRect(Math.floor(x), Math.floor(y), 2, 2);
+    }
+
+    // Full-width 42-band organic spectrum bars
+    const startX = 24;
+    const barW = 7;
+    for (let b = 0; b < 42; b++) {
+      const val = Math.floor(eqVals[b]);
+      const bx = startX + b * 9;
+      const col = b % 3 === 0 ? '#22d3ee' : (b % 3 === 1 ? '#f472b6' : '#facc15');
+      actx.fillStyle = col;
+      actx.fillRect(bx, H - 10 - val, barW, val);
+      actx.fillStyle = '#ffffff';
+      actx.fillRect(bx, H - 12 - Math.floor(eqPeaks[b]), barW, 1);
+    }
+
+    ctx.drawImage(avsBuf, 0, 0);
+  }
+
+  // 4B. AVS: Plasma (classic demoscene interference waves)
+  function drawAvsPlasma(t) {
+    const playing = Boolean(window.__radioIsPlaying);
+    const speed = playing ? 0.08 : 0.03;
+    const step = 6; // 6x6 crisp pixel blocks -> super fast (~2800 rects/frame)
+    for (let y = 0; y < H; y += step) {
+      for (let x = 0; x < W; x += step) {
+        const v1 = Math.sin(x * 0.035 + t * speed);
+        const v2 = Math.cos(y * 0.045 - t * speed * 1.2);
+        const v3 = Math.sin((x + y) * 0.025 + t * speed * 0.7);
+        const v = (v1 + v2 + v3) / 3; // -1 .. 1
+        const hue = Math.floor(((v + 1) * 180 + t * 2) % 360);
+        const lit = 24 + Math.floor((v + 1) * 18);
+        ctx.fillStyle = 'hsl(' + hue + ', 85%, ' + lit + '%)';
+        ctx.fillRect(x, y, step, step);
+      }
+    }
+  }
+
+  // 4C. AVS: Galaxy Vortex (rotating spiral particles with feedback trail)
+  function drawAvsSpiral(t) {
+    const playing = Boolean(window.__radioIsPlaying);
+    clearAvsFrame(0.16);
+    actx.save();
+    actx.translate(W / 2, H / 2);
+    actx.rotate(playing ? 0.035 : 0.012);
+    actx.scale(1.02, 1.02);
     actx.globalAlpha = 0.86;
     actx.drawImage(avsWork, -W / 2, -H / 2);
     actx.restore();
 
-    // 2. Rotating hue-shifting Superscope / Lissajous oscilloscope
-    const hue = (t * 4) % 360;
-    const cx = W * 0.62;
-    const cy = H * 0.46;
-    const points = 42;
-    for (let i = 0; i < points; i++) {
-      const a = (i / points) * Math.PI * 2;
-      const rad = (24 + 18 * energy) + Math.sin(a * 3 + t * 0.18) * (12 * energy);
-      const x = cx + Math.cos(a + t * 0.04) * rad;
-      const y = cy + Math.sin(a * 2 - t * 0.05) * (rad * 0.72);
-      actx.fillStyle = 'hsl(' + ((hue + i * 7) % 360) + ', 95%, 62%)';
-      actx.fillRect(Math.floor(x), Math.floor(y), 3, 3);
+    const arms = 5;
+    const hueBase = (t * 3) % 360;
+    for (let i = 0; i < 45; i++) {
+      const arm = i % arms;
+      const dist = ((i * 3.8 + t * (playing ? 1.8 : 0.7)) % 130);
+      const angle = (arm * (Math.PI * 2 / arms)) + dist * 0.055 - t * 0.04;
+      const x = W / 2 + Math.cos(angle) * dist * 1.45;
+      const y = H / 2 + Math.sin(angle) * dist * 0.85;
+      actx.fillStyle = 'hsl(' + ((hueBase + dist * 2) % 360) + ', 95%, 65%)';
+      actx.fillRect(Math.floor(x), Math.floor(y), 2, 2);
     }
-
-    // 3. Classic Winamp bottom histogram / spectrum bars with falling peaks
-    const bars = 24;
-    const startX = 186;
-    const barW = 7;
-    for (let b = 0; b < bars; b++) {
-      const val = playing
-        ? Math.floor((Math.sin(t * 0.35 + b * 0.55) * 0.5 + 0.5) * 34 + (Math.cos(t * 0.21 - b * 0.3) * 0.5 + 0.5) * 22)
-        : Math.floor((Math.sin(t * 0.08 + b * 0.4) * 0.5 + 0.5) * 8 + 2);
-      if (val > eqPeaks[b]) eqPeaks[b] = val;
-      else eqPeaks[b] = Math.max(0, eqPeaks[b] - 1.2);
-
-      const bx = startX + b * (barW + 2);
-      const col = b % 3 === 0 ? '#22d3ee' : (b % 3 === 1 ? '#f472b6' : '#facc15');
-      actx.fillStyle = col;
-      actx.fillRect(bx, H - 14 - val, barW, val);
-      // Falling peak pixel
-      actx.fillStyle = '#ffffff';
-      actx.fillRect(bx, H - 16 - Math.floor(eqPeaks[b]), barW, 2);
-    }
-
-    // 4. Beat flash ring
-    if (beat) {
-      actx.strokeStyle = 'hsl(' + ((hue + 140) % 360) + ', 100%, 72%)';
-      actx.lineWidth = 2;
-      actx.strokeRect(Math.floor(cx - 46), Math.floor(cy - 36), 92, 72);
-    }
-
     ctx.drawImage(avsBuf, 0, 0);
+  }
+
+  // 4D. AVS: Neon Matrix (digital rain + centered oscilloscope wave)
+  const matrixCols = Array.from({ length: 53 }, function (_, i) {
+    return { y: rand(i + 500) * H, sp: 1.5 + rand(i + 600) * 3.5 };
+  });
+  function drawAvsMatrix(t) {
+    const playing = Boolean(window.__radioIsPlaying);
+    ctx.fillStyle = '#040c0a';
+    ctx.fillRect(0, 0, W, H);
+
+    for (let i = 0; i < matrixCols.length; i++) {
+      const c = matrixCols[i];
+      c.y = (c.y + c.sp * (playing ? 1.3 : 0.6)) % (H + 40);
+      const x = i * 8;
+      for (let tail = 0; tail < 6; tail++) {
+        const ty = Math.floor(c.y - tail * 7);
+        if (ty >= 0 && ty < H) {
+          ctx.fillStyle = tail === 0 ? '#a7f3d0' : (tail < 3 ? '#10b981' : '#064e3b');
+          ctx.fillRect(x, ty, 3, 5);
+        }
+      }
+    }
+
+    // Centered bright cyan oscilloscope wave
+    const amp = playing ? 28 : 8;
+    for (let x = 0; x < W; x += 3) {
+      const wy = H / 2 + Math.sin(x * 0.04 + t * 0.25) * amp * Math.cos(x * 0.015 - t * 0.1);
+      px(x, wy, 3, 3, '#22d3ee');
+    }
+  }
+
+  // 4E. AVS: Ripples (expanding concentric neon rings + floating orbs)
+  function drawAvsRings(t) {
+    const playing = Boolean(window.__radioIsPlaying);
+    px(0, 0, W, H, '#080716');
+    const cx = W / 2, cy = H / 2;
+    const speed = playing ? 2.2 : 0.8;
+    for (let r = 0; r < 6; r++) {
+      const rad = ((t * speed + r * 32) % 190);
+      const hue = (r * 55 + t * 2) % 360;
+      ctx.strokeStyle = 'hsl(' + hue + ', 90%, 60%)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = t * 0.03 + i * 0.52;
+      const dist = 40 + Math.sin(t * 0.05 + i) * 55;
+      px(cx + Math.cos(a) * dist * 1.4, cy + Math.sin(a) * dist, 3, 3, '#fde047');
+    }
+  }
+
+  // 4F. AVS: Warp Speed (3D starfield flying toward viewer)
+  const warpStars = Array.from({ length: 70 }, function (_, i) {
+    return {
+      x: (rand(i + 700) - 0.5) * 2,
+      y: (rand(i + 800) - 0.5) * 2,
+      z: 0.1 + rand(i + 900) * 1.9
+    };
+  });
+  function drawAvsWarp(t) {
+    const playing = Boolean(window.__radioIsPlaying);
+    px(0, 0, W, H, '#05040f');
+    const sp = playing ? 0.055 : 0.022;
+    for (let i = 0; i < warpStars.length; i++) {
+      const s = warpStars[i];
+      s.z -= sp;
+      if (s.z <= 0.05) {
+        s.z = 2.0;
+        s.x = (rand(t + i * 7) - 0.5) * 2;
+        s.y = (rand(t + i * 13) - 0.5) * 2;
+      }
+      const sx = W / 2 + (s.x / s.z) * (W * 0.45);
+      const sy = H / 2 + (s.y / s.z) * (H * 0.45);
+      if (sx >= 0 && sx < W && sy >= 0 && sy < H) {
+        const sz = s.z < 0.5 ? 3 : (s.z < 1.1 ? 2 : 1);
+        const col = i % 4 === 0 ? '#38bdf8' : (i % 7 === 0 ? '#f472b6' : '#f8fafc');
+        px(sx, sy, sz, sz, col);
+      }
+    }
   }
 
   // =========================================================================
@@ -665,6 +816,11 @@
     synth: drawSynth,
     fireplace: drawFireplace,
     avs: drawAvs,
+    avs_plasma: drawAvsPlasma,
+    avs_spiral: drawAvsSpiral,
+    avs_matrix: drawAvsMatrix,
+    avs_rings: drawAvsRings,
+    avs_warp: drawAvsWarp,
     weather: drawWeather
   };
 
