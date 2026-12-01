@@ -4,7 +4,7 @@ import os
 import sys
 import time
 
-TV_IP = "192.168.1.46"
+TV_IP = "192.168.1.57"
 TV_USER = "root"
 TV_PASS = "alpine"
 
