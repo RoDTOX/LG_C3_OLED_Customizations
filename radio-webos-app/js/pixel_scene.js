@@ -17,6 +17,7 @@
     { id: 'space', label: 'Deep Space' },
     { id: 'synth', label: 'Synthwave' },
     { id: 'fireplace', label: 'Cozy Cabin' },
+    { id: 'avs', label: 'AVS / MilkDrop' },
     { id: 'weather', label: 'Weather Live' }
   ];
 
@@ -24,6 +25,7 @@
     space: 'Deep Space',
     synth: 'Synthwave',
     fireplace: 'Cozy Cabin',
+    avs: 'AVS / MilkDrop',
     weather: 'Weather Live'
   };
 
@@ -493,7 +495,89 @@
   }
 
   // =========================================================================
-  // 4. WEATHER LIVE (240p dynamic real-time weather outside)
+  // 4. AVS / MILKDROP (240p feedback tunnel + oscilloscope + spectrum histogram)
+  // =========================================================================
+  const avsBuf = document.createElement('canvas');
+  avsBuf.width = W;
+  avsBuf.height = H;
+  const actx = avsBuf.getContext('2d', { alpha: false });
+  actx.imageSmoothingEnabled = false;
+  actx.fillStyle = '#060410';
+  actx.fillRect(0, 0, W, H);
+
+  const avsWork = document.createElement('canvas');
+  avsWork.width = W;
+  avsWork.height = H;
+  const wctx = avsWork.getContext('2d', { alpha: false });
+  wctx.imageSmoothingEnabled = false;
+
+  const eqPeaks = Array.from({ length: 24 }, function () { return 0; });
+
+  function drawAvs(t) {
+    const playing = Boolean(window.__radioIsPlaying);
+    const energy = playing ? (0.65 + 0.35 * Math.sin(t * 0.28)) : 0.25;
+    const beat = playing && (t % 12 === 0);
+
+    // 1. Copy previous frame to work buffer, then feedback-zoom+rotate back into avsBuf
+    wctx.drawImage(avsBuf, 0, 0);
+    actx.fillStyle = 'rgba(6, 4, 16, 0.16)';
+    actx.fillRect(0, 0, W, H);
+
+    actx.save();
+    actx.translate(W / 2, H / 2);
+    actx.rotate(Math.sin(t * 0.025) * (playing ? 0.032 : 0.012));
+    const zoom = playing ? (beat ? 1.06 : 1.035) : 1.018;
+    actx.scale(zoom, zoom);
+    actx.globalAlpha = 0.86;
+    actx.drawImage(avsWork, -W / 2, -H / 2);
+    actx.restore();
+
+    // 2. Rotating hue-shifting Superscope / Lissajous oscilloscope
+    const hue = (t * 4) % 360;
+    const cx = W * 0.62;
+    const cy = H * 0.46;
+    const points = 42;
+    for (let i = 0; i < points; i++) {
+      const a = (i / points) * Math.PI * 2;
+      const rad = (24 + 18 * energy) + Math.sin(a * 3 + t * 0.18) * (12 * energy);
+      const x = cx + Math.cos(a + t * 0.04) * rad;
+      const y = cy + Math.sin(a * 2 - t * 0.05) * (rad * 0.72);
+      actx.fillStyle = 'hsl(' + ((hue + i * 7) % 360) + ', 95%, 62%)';
+      actx.fillRect(Math.floor(x), Math.floor(y), 3, 3);
+    }
+
+    // 3. Classic Winamp bottom histogram / spectrum bars with falling peaks
+    const bars = 24;
+    const startX = 186;
+    const barW = 7;
+    for (let b = 0; b < bars; b++) {
+      const val = playing
+        ? Math.floor((Math.sin(t * 0.35 + b * 0.55) * 0.5 + 0.5) * 34 + (Math.cos(t * 0.21 - b * 0.3) * 0.5 + 0.5) * 22)
+        : Math.floor((Math.sin(t * 0.08 + b * 0.4) * 0.5 + 0.5) * 8 + 2);
+      if (val > eqPeaks[b]) eqPeaks[b] = val;
+      else eqPeaks[b] = Math.max(0, eqPeaks[b] - 1.2);
+
+      const bx = startX + b * (barW + 2);
+      const col = b % 3 === 0 ? '#22d3ee' : (b % 3 === 1 ? '#f472b6' : '#facc15');
+      actx.fillStyle = col;
+      actx.fillRect(bx, H - 14 - val, barW, val);
+      // Falling peak pixel
+      actx.fillStyle = '#ffffff';
+      actx.fillRect(bx, H - 16 - Math.floor(eqPeaks[b]), barW, 2);
+    }
+
+    // 4. Beat flash ring
+    if (beat) {
+      actx.strokeStyle = 'hsl(' + ((hue + 140) % 360) + ', 100%, 72%)';
+      actx.lineWidth = 2;
+      actx.strokeRect(Math.floor(cx - 46), Math.floor(cy - 36), 92, 72);
+    }
+
+    ctx.drawImage(avsBuf, 0, 0);
+  }
+
+  // =========================================================================
+  // 5. WEATHER LIVE (240p dynamic real-time weather outside)
   // =========================================================================
   function drawWeather(t) {
     const cond = weatherState.condition;
@@ -580,6 +664,7 @@
     space: drawSpace,
     synth: drawSynth,
     fireplace: drawFireplace,
+    avs: drawAvs,
     weather: drawWeather
   };
 

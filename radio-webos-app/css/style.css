@@ -709,11 +709,17 @@ html, body {
   cursor: pointer;
 }
 
-/* OLED Overlay */
+/* OLED Overlay (shows live animated background + drifting clock/station) */
+.app-shell.oled-active .main-content,
+.app-shell.oled-active .player-bar,
+.app-shell.oled-active .pixel-scrim {
+  display: none !important;
+}
+
 .oled-overlay {
   position: fixed;
   inset: 0;
-  background: #000000;
+  background: rgba(4, 3, 10, 0.25);
   z-index: 999;
   display: flex;
   align-items: center;
@@ -722,7 +728,10 @@ html, body {
 
 .oled-drift-box {
   text-align: center;
-  opacity: 0.55;
+  background: rgba(8, 6, 18, 0.65);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  padding: 22px 36px;
+  border-radius: 2px;
 }
 
 .oled-clock {

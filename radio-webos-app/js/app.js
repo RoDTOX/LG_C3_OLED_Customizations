@@ -700,10 +700,12 @@
     }
   }
 
-  // OLED Screen Off / Ambient Mode
+  // OLED Screen Off / Ambient Mode (keeps live pixel animation visible behind drifting clock)
   function enterOledMode() {
     if (state.oledMode) return;
     state.oledMode = true;
+    const appEl = document.getElementById('app');
+    if (appEl) appEl.classList.add('oled-active');
     els.oledOverlay.classList.remove('hidden');
     driftOledBox();
     state.driftTimer = setInterval(driftOledBox, 15000);
@@ -712,6 +714,8 @@
   function exitOledMode() {
     if (!state.oledMode) return;
     state.oledMode = false;
+    const appEl = document.getElementById('app');
+    if (appEl) appEl.classList.remove('oled-active');
     els.oledOverlay.classList.add('hidden');
     clearInterval(state.driftTimer);
     resetInactivityTimer();
