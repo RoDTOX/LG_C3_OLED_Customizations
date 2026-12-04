@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@300;400;600;700&display=swap" />
-  <link rel="stylesheet" href="css/style.css?v=18" />
+  <link rel="stylesheet" href="css/style.css?v=19" />
   <script src="vendor/hls.min.js"></script>
 </head>
 <body>
@@ -30,10 +30,15 @@
             <span class="brand-name">VIBERADIO</span>
           </span>
           <span class="header-divider" aria-hidden="true"></span>
-          <span id="view-subtitle" class="header-sub">Top Romania</span>
+          <span id="view-subtitle" class="header-sub">Global Top</span>
         </div>
 
         <div class="header-status">
+          <button type="button" id="btn-country" class="country-btn focusable" data-group="header" aria-haspopup="dialog" aria-expanded="false" aria-label="Select country">
+            <span class="country-globe" aria-hidden="true">🌍</span>
+            <span id="country-code-label" class="country-code-label">GLOBAL</span>
+            <span class="country-caret" aria-hidden="true">▾</span>
+          </button>
           <span id="sleep-badge" class="sleep-badge hidden">Sleep 15m</span>
           <span id="weather-display" class="weather-display hidden"></span>
           <span id="clock-display" class="clock-display">--:--</span>
@@ -42,12 +47,11 @@
 
       <nav id="genre-panel" class="genre-panel" aria-label="Radio categories">
         <div class="quick-tags" id="genre-tabs" role="tablist">
-          <button type="button" class="tag-chip focusable active" role="tab" aria-selected="true" data-cat="romania" data-group="genres">Romania</button>
-          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="house_trance" data-group="genres">House / Trance</button>
-          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="pop" data-group="genres">Pop</button>
-          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="chillout" data-group="genres">Chillout</button>
-          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="lounge_jazz" data-group="genres">Lounge / Jazz</button>
-          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="sleep" data-group="genres">Sleep</button>
+          <button type="button" class="tag-chip focusable active" role="tab" aria-selected="true" data-cat="top" data-group="genres">Top</button>
+          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="music" data-group="genres">Music</button>
+          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="news" data-group="genres">News &amp; Talk</button>
+          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="electronic" data-group="genres">Electronic</button>
+          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="chill_jazz" data-group="genres">Chill &amp; Jazz</button>
           <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="adfree" data-group="genres">Ad-Free</button>
           <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="favorites" data-group="genres">♥ Favorites</button>
         </div>
@@ -151,12 +155,26 @@
     </div>
   </div>
 
+  <!-- Country Picker Modal (10-Foot Glassy D-Pad Selector) -->
+  <div id="country-modal" class="country-modal hidden" role="dialog" aria-modal="true" aria-labelledby="country-modal-title" data-testid="country-modal">
+    <div class="country-modal-panel">
+      <div class="country-modal-header">
+        <div>
+          <h2 id="country-modal-title" class="country-modal-title">Select Country</h2>
+          <p class="country-modal-sub">Switch regional Top, Music &amp; News radio streams</p>
+        </div>
+        <span class="country-modal-hint">Arrows = Move · OK = Select · Back = Close</span>
+      </div>
+      <div id="country-grid" class="country-grid" role="listbox" aria-label="Popular countries"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <audio id="audio-player" preload="none"></audio>
-  <script src="js/radio_logic.js?v=17"></script>
-  <script src="js/pixel_scene.js?v=17"></script>
-  <script src="js/stations.js?v=17"></script>
-  <script src="js/app.js?v=17"></script>
+  <script src="js/radio_logic.js?v=19"></script>
+  <script src="js/pixel_scene.js?v=19"></script>
+  <script src="js/stations.js?v=19"></script>
+  <script src="js/app.js?v=19"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@
   var STORAGE_LAST = 'radio_last_v1';
   var STORAGE_QOS = 'radio_qos_v1';
   var STORAGE_LAYOUT = 'radio_layout_v1';
+  var STORAGE_COUNTRY = 'viberadio_country_v1';
 
   var SVG_PLAY = '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5L13.5 8 4 13.5V2.5z"/></svg>';
   var SVG_PAUSE = '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.8" width="3.2" height="10.4" rx="0.8"/><rect x="9.3" y="2.8" width="3.2" height="10.4" rx="0.8"/></svg>';
@@ -16,8 +17,10 @@
   var hls = null;
 
   var state = {
-    category: 'romania',
-    prevCategory: 'romania',
+    country: loadStoredCountry(),
+    category: 'top',
+    prevCategory: 'top',
+    countryModalOpen: false,
     currentStation: null,
     currentUrls: [],
     currentUrlIndex: 0,
@@ -27,7 +30,7 @@
     recent: loadJSON(STORAGE_RECENT, []),
     qosStore: loadJSON(STORAGE_QOS, {}),
     activeQueue: [],
-    romaniaStations: RadioCatalog.CURATED_ROMANIA.slice(),
+    countryCache: {},
     genreCache: {},
     sleepMinutes: 0,
     sleepTimeoutId: null,
@@ -44,6 +47,10 @@
     viewSubtitle: document.getElementById('view-subtitle'),
     contentArea: document.getElementById('content-area'),
     genrePanel: document.getElementById('genre-panel'),
+    btnCountry: document.getElementById('btn-country'),
+    countryCodeLabel: document.getElementById('country-code-label'),
+    countryModal: document.getElementById('country-modal'),
+    countryGrid: document.getElementById('country-grid'),
     weatherDisplay: document.getElementById('weather-display'),
     playerArt: document.getElementById('player-art'),
     playerName: document.getElementById('player-name'),
@@ -75,6 +82,69 @@
     sleepBadge: document.getElementById('sleep-badge'),
     toast: document.getElementById('toast')
   };
+
+  function getSupportedCountryCodes() {
+    var list = (window.RadioCatalog && Array.isArray(RadioCatalog.POPULAR_COUNTRIES)) ? RadioCatalog.POPULAR_COUNTRIES : [];
+    return list.map(function (c) { return c.code; });
+  }
+
+  function loadStoredCountry() {
+    try {
+      var raw = localStorage.getItem(STORAGE_COUNTRY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && parsed.code) {
+          var supported = getSupportedCountryCodes();
+          return (Logic && typeof Logic.normalizeCountryCode === 'function')
+            ? Logic.normalizeCountryCode(parsed.code, supported)
+            : String(parsed.code).toUpperCase();
+        }
+      }
+    } catch (e) {}
+    return 'GLOBAL';
+  }
+
+  function getCountryMeta(code) {
+    var list = (window.RadioCatalog && Array.isArray(RadioCatalog.POPULAR_COUNTRIES)) ? RadioCatalog.POPULAR_COUNTRIES : [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].code === code) return list[i];
+    }
+    return { code: 'GLOBAL', name: 'Global', label: 'Global Top' };
+  }
+
+  function getCountrySeedFallback(countryCode, mode) {
+    var intl = (window.RadioCatalog && RadioCatalog.CURATED_INTL) ? RadioCatalog.CURATED_INTL : {};
+    var base = intl[countryCode] || (countryCode === 'RO' ? RadioCatalog.CURATED_ROMANIA : []);
+    if (!base.length) {
+      base = [].concat(
+        intl.US || [],
+        intl.GB || [],
+        intl.DE || [],
+        intl.FR || [],
+        (RadioCatalog.CURATED_ROMANIA || []).slice(0, 4)
+      );
+    }
+    if (Logic && typeof Logic.filterStationsByMode === 'function') {
+      var filtered = Logic.filterStationsByMode(base, mode);
+      return filtered.length ? filtered : base;
+    }
+    return base;
+  }
+
+  function getCurrentFallbackQueue() {
+    var cacheKey = state.country + '_' + state.category;
+    if (state.countryCache[cacheKey] && state.countryCache[cacheKey].length) {
+      return state.countryCache[cacheKey];
+    }
+    if (state.activeQueue && state.activeQueue.length) {
+      return state.activeQueue;
+    }
+    var topKey = state.country + '_top';
+    if (state.countryCache[topKey] && state.countryCache[topKey].length) {
+      return state.countryCache[topKey];
+    }
+    return getCountrySeedFallback(state.country, 'top');
+  }
 
   function loadJSON(key, fallback) {
     try {
@@ -368,8 +438,9 @@
 
   function togglePlayPause() {
     if (!state.currentStation) {
-      var first = state.romaniaStations[0] || RadioCatalog.CURATED_ADFREE[0];
-      if (first) playStation(first, state.romaniaStations);
+      var queue = getCurrentFallbackQueue();
+      var first = queue[0] || RadioCatalog.CURATED_ADFREE[0];
+      if (first) playStation(first, queue);
       return;
     }
     if (state.isPlaying) {
@@ -382,7 +453,7 @@
   }
 
   function playRelative(delta) {
-    var queue = state.activeQueue.length ? state.activeQueue : state.romaniaStations;
+    var queue = state.activeQueue.length ? state.activeQueue : getCurrentFallbackQueue();
     if (!queue.length) return;
     if (!state.currentStation) {
       playStation(queue[0], queue);
@@ -393,6 +464,96 @@
       : 0;
     if (nextIdx >= 0 && queue[nextIdx]) {
       playStation(queue[nextIdx], queue);
+    }
+  }
+
+  function updateCountryUI() {
+    var meta = getCountryMeta(state.country);
+    if (els.countryCodeLabel) {
+      els.countryCodeLabel.textContent = meta.code;
+    }
+    if (els.btnCountry) {
+      els.btnCountry.setAttribute('aria-label', 'Country: ' + meta.name + '. Press OK to change.');
+    }
+    if (appEl) {
+      appEl.setAttribute('data-country', meta.code);
+    }
+  }
+
+  function renderCountryPicker() {
+    if (!els.countryGrid) return;
+    var countries = (window.RadioCatalog && Array.isArray(RadioCatalog.POPULAR_COUNTRIES)) ? RadioCatalog.POPULAR_COUNTRIES : [];
+    els.countryGrid.innerHTML = '';
+    countries.forEach(function (item, idx) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      var isSelected = item.code === state.country;
+      btn.className = 'country-option focusable' + (isSelected ? ' active' : '');
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      btn.dataset.code = item.code;
+      btn.dataset.index = String(idx);
+      btn.dataset.group = 'country-modal';
+      btn.innerHTML =
+        '<div class="country-option-main">' +
+          '<span class="country-option-label">' + escapeHtml(item.label || item.name) + '</span>' +
+          '<span class="country-option-code">' + escapeHtml(item.code) + '</span>' +
+        '</div>' +
+        (isSelected ? '<span class="country-option-check" aria-hidden="true">✓</span>' : '');
+      btn.addEventListener('click', function () {
+        selectCountry(item.code, true);
+      });
+      els.countryGrid.appendChild(btn);
+    });
+  }
+
+  function openCountryModal() {
+    if (!els.countryModal || state.countryModalOpen) return;
+    state.countryModalOpen = true;
+    renderCountryPicker();
+    els.countryModal.classList.remove('hidden');
+    if (els.btnCountry) els.btnCountry.setAttribute('aria-expanded', 'true');
+    var activeOpt = els.countryGrid.querySelector('.country-option.active') || els.countryGrid.querySelector('.country-option');
+    if (activeOpt) setFocus(activeOpt);
+  }
+
+  function closeCountryModal(focusTarget) {
+    if (!els.countryModal || !state.countryModalOpen) return;
+    state.countryModalOpen = false;
+    els.countryModal.classList.add('hidden');
+    if (els.btnCountry) els.btnCountry.setAttribute('aria-expanded', 'false');
+    var target = focusTarget || els.btnCountry || document.querySelector('#genre-tabs .tag-chip.active');
+    if (target) setFocus(target);
+  }
+
+  function selectCountry(code, fromUser) {
+    var supported = getSupportedCountryCodes();
+    var normalized = (Logic && typeof Logic.normalizeCountryCode === 'function')
+      ? Logic.normalizeCountryCode(code, supported)
+      : (code || 'GLOBAL');
+    var meta = getCountryMeta(normalized);
+    var changed = state.country !== normalized;
+    state.country = normalized;
+
+    try {
+      localStorage.setItem(STORAGE_COUNTRY, JSON.stringify({ code: normalized, ts: Date.now() }));
+    } catch (e) {}
+
+    updateCountryUI();
+
+    if (fromUser) {
+      var isCountryCat = state.category === 'top' || state.category === 'music' || state.category === 'news';
+      if (!isCountryCat) {
+        state.prevCategory = 'top';
+        state.category = 'top';
+      }
+      var activeChip = document.querySelector('#genre-tabs .tag-chip[data-cat="' + state.category + '"]') ||
+                       document.querySelector('#genre-tabs .tag-chip.active');
+      closeCountryModal(activeChip);
+      showToast('Country · ' + (meta.label || meta.name) + ' (' + meta.code + ')');
+      renderCurrentView(true);
+    } else if (changed) {
+      renderCurrentView(true);
     }
   }
 
@@ -781,12 +942,49 @@
   setInterval(function () {
     var visibleIds = Array.from(document.querySelectorAll('.station-row, .station-card')).map(function (el) { return el.dataset.id; });
     if (!visibleIds.length) return;
-    var pool = state.romaniaStations.concat(RadioCatalog.CURATED_ADFREE, state.favorites);
+    var pool = [].concat(RadioCatalog.CURATED_ADFREE, state.favorites, state.activeQueue);
+    Object.keys(state.countryCache).forEach(function (k) {
+      if (Array.isArray(state.countryCache[k])) pool = pool.concat(state.countryCache[k]);
+    });
+    Object.keys(state.genreCache).forEach(function (k) {
+      if (Array.isArray(state.genreCache[k])) pool = pool.concat(state.genreCache[k]);
+    });
     var toCheck = visibleIds
       .map(function (id) { return pool.find(function (s) { return s.id === id; }); })
       .filter(Boolean);
     if (toCheck.length) scheduleHealthCheck(toCheck);
   }, HEALTH_TTL_MS);
+
+  function loadGenreCategory(catKey, countryCode) {
+    if (catKey === 'electronic') {
+      return RadioCatalog.getGenreStations('house_trance', countryCode);
+    }
+    if (catKey === 'chill_jazz') {
+      return Promise.all([
+        RadioCatalog.getGenreStations('chillout', countryCode),
+        RadioCatalog.getGenreStations('lounge_jazz', countryCode)
+      ]).then(function (lists) {
+        if (Logic && typeof Logic.mergeStationCatalogs === 'function') {
+          return Logic.mergeStationCatalogs(lists[0], lists[1], 24);
+        }
+        return (lists[0] || []).concat(lists[1] || []).slice(0, 24);
+      });
+    }
+    return RadioCatalog.getGenreStations(catKey, countryCode);
+  }
+
+  function getGenreSeedFallback(catKey) {
+    if (catKey === 'electronic') return RadioCatalog.GENRE_SEEDS.house_trance || [];
+    if (catKey === 'chill_jazz') {
+      var chill = RadioCatalog.GENRE_SEEDS.chillout || [];
+      var jazz = RadioCatalog.GENRE_SEEDS.lounge_jazz || [];
+      if (Logic && typeof Logic.mergeStationCatalogs === 'function') {
+        return Logic.mergeStationCatalogs(chill, jazz, 20);
+      }
+      return chill.concat(jazz);
+    }
+    return RadioCatalog.GENRE_SEEDS[catKey] || [];
+  }
 
   async function renderCurrentView(preserveFocus) {
     var keepFocus = preserveFocus !== false;
@@ -806,32 +1004,49 @@
 
     els.contentArea.innerHTML = '';
 
+    var cMeta = getCountryMeta(state.country);
+    var countryLabel = cMeta.code === 'GLOBAL' ? 'Global' : (cMeta.label || cMeta.name);
     var catTitles = {
-      romania: 'Top Romania · Public & Online',
-      house_trance: 'House & Trance',
-      pop: 'Pop Hits',
-      chillout: 'Chillout & Downtempo',
-      lounge_jazz: 'Lounge & Nu-Jazz',
-      sleep: 'Sleep & Deep Ambient',
+      top: cMeta.code === 'GLOBAL' ? 'Global Top' : ('Top · ' + countryLabel),
+      music: 'Music · ' + countryLabel,
+      news: 'News & Talk · ' + countryLabel,
+      electronic: 'Electronic · House & Trance',
+      chill_jazz: 'Chillout & Jazz',
       adfree: 'Ad-Free · SomaFM Curated',
       favorites: 'Saved Favorites'
     };
-    els.viewSubtitle.textContent = catTitles[state.category] || 'Radio';
+    els.viewSubtitle.textContent = catTitles[state.category] || 'VibeRadio';
 
-    if (state.category === 'romania') {
-      els.contentArea.appendChild(renderSection('Top Romania', state.romaniaStations, 'list'));
+    if (state.category === 'top' || state.category === 'music' || state.category === 'news') {
+      var reqCountry = state.country;
+      var reqMode = state.category;
+      var cKey = reqCountry + '_' + reqMode;
+      var cachedCountry = state.countryCache[cKey];
+      var displayList = cachedCountry || getCountrySeedFallback(reqCountry, reqMode);
+      els.contentArea.appendChild(renderSection(catTitles[reqMode], displayList, 'list'));
+
+      if (!cachedCountry) {
+        var fetched = await RadioCatalog.getCountryStations(reqCountry, reqMode);
+        state.countryCache[cKey] = fetched;
+        if (state.country === reqCountry && state.category === reqMode) {
+          renderCurrentView(true);
+        }
+      }
     } else if (state.category === 'adfree') {
       els.contentArea.appendChild(renderSection('Ad-Free · SomaFM', RadioCatalog.CURATED_ADFREE, 'grid'));
     } else if (state.category === 'favorites') {
       els.contentArea.appendChild(renderSection('Favorites', state.favorites, 'list'));
     } else {
-      var cached = state.genreCache[state.category] || RadioCatalog.GENRE_SEEDS[state.category] || [];
-      els.contentArea.appendChild(renderSection(catTitles[state.category], cached, 'list'));
-      if (!state.genreCache[state.category]) {
-        var reqCat = state.category;
-        var loaded = await RadioCatalog.getGenreStations(reqCat);
-        state.genreCache[reqCat] = loaded;
-        if (state.category === reqCat) {
+      var reqCat = state.category;
+      var reqCC = state.country;
+      var gKey = reqCat + '_' + reqCC;
+      var cachedGenre = state.genreCache[gKey];
+      var genreDisplay = cachedGenre || getGenreSeedFallback(reqCat);
+      els.contentArea.appendChild(renderSection(catTitles[reqCat] || reqCat, genreDisplay, 'list'));
+      if (!cachedGenre) {
+        var loaded = await loadGenreCategory(reqCat, reqCC);
+        state.genreCache[gKey] = loaded;
+        if (state.category === reqCat && state.country === reqCC) {
           renderCurrentView(true);
         }
       }
@@ -970,8 +1185,48 @@
   function moveFocus(direction) {
     var current = document.querySelector('.focusable.focused') || document.activeElement;
 
+    // Focus trap inside Country Picker modal (4-column D-pad grid)
+    if (state.countryModalOpen && els.countryGrid) {
+      var opts = Array.prototype.slice.call(els.countryGrid.querySelectorAll('.country-option'));
+      if (!opts.length) return;
+      var cIdx = opts.indexOf(current);
+      if (cIdx < 0) {
+        setFocus(opts[0]);
+        return;
+      }
+      var cols = 4;
+      if (direction === 'right' && cIdx + 1 < opts.length) {
+        setFocus(opts[cIdx + 1]);
+      } else if (direction === 'left' && cIdx - 1 >= 0) {
+        setFocus(opts[cIdx - 1]);
+      } else if (direction === 'down') {
+        if (cIdx + cols < opts.length) {
+          setFocus(opts[cIdx + cols]);
+        } else if (cIdx < opts.length - 1) {
+          setFocus(opts[opts.length - 1]);
+        }
+      } else if (direction === 'up' && cIdx - cols >= 0) {
+        setFocus(opts[cIdx - cols]);
+      }
+      return;
+    }
+
+    // Fast-path for Header Country Selector (#btn-country)
+    if (current && current.id === 'btn-country') {
+      if (direction === 'down') {
+        var activeTabFromHeader = document.querySelector('#genre-tabs .tag-chip.active') ||
+                                  document.querySelector('#genre-tabs .tag-chip');
+        if (activeTabFromHeader) setFocus(activeTabFromHeader);
+      }
+      return;
+    }
+
     // Fast-path for horizontal genre tab rail
     if (current && current.classList && current.classList.contains('tag-chip')) {
+      if (direction === 'up' && els.btnCountry) {
+        setFocus(els.btnCountry);
+        return;
+      }
       if (direction === 'left' || direction === 'right') {
         var sibling = direction === 'right' ? current.nextElementSibling : current.previousElementSibling;
         if (sibling && sibling.classList.contains('focusable')) {
@@ -1155,6 +1410,24 @@
   els.btnOledBar.addEventListener('click', enterOledMode);
   els.oledOverlay.addEventListener('click', exitOledMode);
 
+  if (els.btnCountry) {
+    els.btnCountry.addEventListener('click', function () {
+      if (state.countryModalOpen) {
+        closeCountryModal(els.btnCountry);
+      } else {
+        openCountryModal();
+      }
+    });
+  }
+
+  if (els.countryModal) {
+    els.countryModal.addEventListener('click', function (e) {
+      if (e.target === els.countryModal) {
+        closeCountryModal(els.btnCountry);
+      }
+    });
+  }
+
   window.addEventListener('keydown', function (e) {
     resetInactivityTimer();
 
@@ -1164,6 +1437,27 @@
         togglePlayPause();
       } else {
         exitOledMode();
+      }
+      return;
+    }
+
+    if (state.countryModalOpen) {
+      if (e.keyCode === 37) { e.preventDefault(); moveFocus('left'); return; }
+      if (e.keyCode === 38) { e.preventDefault(); moveFocus('up'); return; }
+      if (e.keyCode === 39) { e.preventDefault(); moveFocus('right'); return; }
+      if (e.keyCode === 40) { e.preventDefault(); moveFocus('down'); return; }
+      if (e.keyCode === 13) {
+        var modalFocused = els.countryGrid && els.countryGrid.querySelector('.focusable.focused');
+        if (modalFocused) {
+          e.preventDefault();
+          modalFocused.click();
+        }
+        return;
+      }
+      if (e.keyCode === 461 || e.keyCode === 27) {
+        e.preventDefault();
+        closeCountryModal(els.btnCountry);
+        return;
       }
       return;
     }
@@ -1183,15 +1477,15 @@
       }
       case 461: // webOS Back
       case 27:  // Escape
-        if (state.category !== 'romania') {
+        if (state.category !== 'top') {
           e.preventDefault();
-          state.category = 'romania';
+          state.category = 'top';
           renderCurrentView(false);
         }
         break;
       case 403: // Red -> Toggle Favorites / Home
         e.preventDefault();
-        state.category = (state.category === 'favorites') ? (state.prevCategory || 'romania') : 'favorites';
+        state.category = (state.category === 'favorites') ? (state.prevCategory || 'top') : 'favorites';
         renderCurrentView(false);
         break;
       case 404: // Green -> Play / Pause
@@ -1237,6 +1531,8 @@
       applyLayoutMode(true);
     }
 
+    updateCountryUI();
+
     if (window.PixelScene) {
       window.PixelScene.onChange(updateThemeUI);
       updateThemeUI();
@@ -1252,15 +1548,16 @@
     var firstChip = document.querySelector('#genre-tabs .tag-chip');
     setFocus(firstChip);
 
-    // Refresh Romania stations from Radio Browser API in background
-    RadioCatalog.getRomaniaTop().then(function (list) {
-      if (list && list.length) {
-        state.romaniaStations = list;
-        if (state.category === 'romania') {
-          renderCurrentView(true);
+    // Auto-detect user's country via RadioCatalog.detectUserCountry()
+    if (window.RadioCatalog && typeof RadioCatalog.detectUserCountry === 'function') {
+      RadioCatalog.detectUserCountry().then(function (detectedCode) {
+        if (detectedCode && detectedCode !== state.country) {
+          selectCountry(detectedCode, false);
+        } else {
+          updateCountryUI();
         }
-      }
-    });
+      });
+    }
   }
 
   init();
