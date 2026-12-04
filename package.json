@@ -1,0 +1,12 @@
+{
+  "name": "radio-webos-oled-remix",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node preview-server.mjs",
+    "start": "node preview-server.mjs",
+    "build": "node scripts/verify-webos.mjs",
+    "lint": "node scripts/verify-webos.mjs",
+    "test": "node --test tests/radio_logic.test.mjs"
+  }
+}

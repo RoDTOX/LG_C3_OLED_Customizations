@@ -1,19 +1,21 @@
 (function () {
-  const STORAGE_FAVS = 'radio_favs_v1';
-  const STORAGE_RECENT = 'radio_recent_v1';
-  const STORAGE_LAST = 'radio_last_v1';
-  const STORAGE_QOS = 'radio_qos_v1';
-  const STORAGE_LAYOUT = 'radio_layout_v1';
+  var STORAGE_FAVS = 'radio_favs_v1';
+  var STORAGE_RECENT = 'radio_recent_v1';
+  var STORAGE_LAST = 'radio_last_v1';
+  var STORAGE_QOS = 'radio_qos_v1';
+  var STORAGE_LAYOUT = 'radio_layout_v1';
 
-  const SVG_PLAY = '<svg shape-rendering="crispEdges" width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="2" width="2" height="12"/><rect x="6" y="3" width="2" height="10"/><rect x="8" y="4" width="2" height="8"/><rect x="10" y="5" width="2" height="6"/><rect x="12" y="7" width="2" height="2"/></svg>';
-  const SVG_PAUSE = '<svg shape-rendering="crispEdges" width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="4" height="10"/><rect x="9" y="3" width="4" height="10"/></svg>';
-  const SVG_HEART_EMPTY = '<svg shape-rendering="crispEdges" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5 L5 3 L8 5 L11 3 L13 5 L13 8 L8 13 L3 8 Z"/></svg>';
-  const SVG_HEART_FULL = '<svg shape-rendering="crispEdges" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="3" height="2"/><rect x="10" y="3" width="3" height="2"/><rect x="2" y="5" width="12" height="3"/><rect x="3" y="8" width="10" height="2"/><rect x="5" y="10" width="6" height="2"/><rect x="7" y="12" width="2" height="2"/></svg>';
+  var SVG_PLAY = '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5L13.5 8 4 13.5V2.5z"/></svg>';
+  var SVG_PAUSE = '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.8" width="3.2" height="10.4" rx="0.8"/><rect x="9.3" y="2.8" width="3.2" height="10.4" rx="0.8"/></svg>';
+  var SVG_HEART_EMPTY = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 13.4l-1-.9C3.6 9.5 1.8 7.8 1.8 5.6A3.2 3.2 0 0 1 5 2.4c1.1 0 2.2.5 3 1.4.8-.9 1.9-1.4 3-1.4a3.2 3.2 0 0 1 3.2 3.2c0 2.2-1.8 3.9-5.2 6.9l-1 .9z"/></svg>';
+  var SVG_HEART_FULL = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 13.8l-1.1-1C3.2 9.6 1.2 7.8 1.2 5.4A3.6 3.6 0 0 1 4.8 1.8c1.3 0 2.5.6 3.2 1.6.7-1 1.9-1.6 3.2-1.6a3.6 3.6 0 0 1 3.6 3.6c0 2.4-2 4.2-5.7 7.4L8 13.8z"/></svg>';
 
-  const audio = document.getElementById('audio-player');
-  let hls = null;
+  var Logic = window.RadioLogic || null;
+  var audio = document.getElementById('audio-player');
+  var appEl = document.getElementById('app');
+  var hls = null;
 
-  const state = {
+  var state = {
     category: 'romania',
     prevCategory: 'romania',
     currentStation: null,
@@ -23,26 +25,26 @@
     isMuted: false,
     favorites: loadJSON(STORAGE_FAVS, []),
     recent: loadJSON(STORAGE_RECENT, []),
-    qosStore: loadJSON(STORAGE_QOS, {}), // id -> { bestUrl, okCount, failCount, lastOkAt, lastFailAt, latencyMs, urlStats }
+    qosStore: loadJSON(STORAGE_QOS, {}),
     activeQueue: [],
     romaniaStations: RadioCatalog.CURATED_ROMANIA.slice(),
     genreCache: {},
-    searchResults: [],
     sleepMinutes: 0,
     sleepTimeoutId: null,
     sleepEndTime: 0,
     oledMode: false,
     inactivityTimer: null,
     driftTimer: null,
-    healthCache: {},      // id -> { online: bool, checkedAt: number, bestUrl?: string, latencyMs?: number }
+    healthCache: {},
     healthQueue: [],
     healthRunning: false
   };
 
-  const els = {
+  var els = {
     viewSubtitle: document.getElementById('view-subtitle'),
     contentArea: document.getElementById('content-area'),
     genrePanel: document.getElementById('genre-panel'),
+    weatherDisplay: document.getElementById('weather-display'),
     playerArt: document.getElementById('player-art'),
     playerName: document.getElementById('player-name'),
     playerSub: document.getElementById('player-sub'),
@@ -55,16 +57,20 @@
     btnTheme: document.getElementById('btn-theme'),
     btnSleep: document.getElementById('btn-sleep'),
     btnOledBar: document.getElementById('btn-oled-bar'),
+    showcaseArt: document.getElementById('showcase-art'),
     showcaseTitle: document.getElementById('showcase-title'),
     showcaseSub: document.getElementById('showcase-sub'),
     showcaseStatus: document.getElementById('showcase-status'),
+    showcaseLiveDot: document.getElementById('showcase-live-dot'),
     showcaseTheme: document.getElementById('showcase-theme'),
     eqBars: document.getElementById('eq-bars'),
     oledOverlay: document.getElementById('oled-overlay'),
     oledDriftBox: document.getElementById('oled-drift-box'),
     oledClock: document.getElementById('oled-clock'),
+    oledEq: document.getElementById('oled-eq'),
     oledStation: document.getElementById('oled-station'),
     oledGenre: document.getElementById('oled-genre'),
+    oledSceneLabel: document.getElementById('oled-scene-label'),
     clockDisplay: document.getElementById('clock-display'),
     sleepBadge: document.getElementById('sleep-badge'),
     toast: document.getElementById('toast')
@@ -72,7 +78,7 @@
 
   function loadJSON(key, fallback) {
     try {
-      const raw = localStorage.getItem(key);
+      var raw = localStorage.getItem(key);
       return raw ? JSON.parse(raw) : fallback;
     } catch (e) {
       return fallback;
@@ -86,84 +92,130 @@
   }
 
   function showToast(msg) {
+    if (!els.toast) return;
     els.toast.textContent = msg;
     els.toast.classList.remove('hidden');
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => els.toast.classList.add('hidden'), 2600);
+    showToast._t = setTimeout(function () {
+      els.toast.classList.add('hidden');
+    }, 2400);
   }
 
   function getInitials(name) {
-    const words = (name || 'R').trim().split(/\s+/);
+    var words = (name || 'R').trim().split(/\s+/);
     if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
     return words[0].slice(0, 2).toUpperCase();
   }
 
-  function getGenreSvg(tags, size = 22) {
-    const t = (tags || '').toLowerCase();
-    if (t.includes('sleep') || t.includes('ambient') || t.includes('drone')) {
-      return `<svg shape-rendering="crispEdges" width="${size}" height="${size}" viewBox="0 0 16 16" fill="rgba(255,255,255,0.92)"><rect x="6" y="2" width="4" height="2"/><rect x="4" y="4" width="3" height="2"/><rect x="3" y="6" width="3" height="4"/><rect x="4" y="10" width="3" height="2"/><rect x="6" y="12" width="5" height="2"/><rect x="11" y="10" width="2" height="2"/></svg>`;
+  function formatTags(tags, maxItems) {
+    if (Logic && typeof Logic.formatStationMeta === 'function') {
+      return Logic.formatStationMeta(tags, maxItems);
     }
-    if (t.includes('house') || t.includes('trance') || t.includes('dance') || t.includes('club')) {
-      return `<svg shape-rendering="crispEdges" width="${size}" height="${size}" viewBox="0 0 16 16" fill="rgba(255,255,255,0.92)"><rect x="2" y="8" width="2" height="6"/><rect x="5" y="4" width="2" height="10"/><rect x="8" y="2" width="2" height="12"/><rect x="11" y="6" width="2" height="8"/></svg>`;
+    return tags || 'Live Stream';
+  }
+
+  function formatIndex(idx) {
+    if (Logic && typeof Logic.formatChannelNumber === 'function') {
+      return Logic.formatChannelNumber(idx);
     }
-    if (t.includes('jazz') || t.includes('lounge')) {
-      return `<svg shape-rendering="crispEdges" width="${size}" height="${size}" viewBox="0 0 16 16" fill="rgba(255,255,255,0.92)"><rect x="4" y="2" width="8" height="2"/><rect x="2" y="4" width="2" height="8"/><rect x="12" y="4" width="2" height="8"/><rect x="4" y="12" width="8" height="2"/><rect x="7" y="7" width="2" height="2"/></svg>`;
+    return String(idx + 1);
+  }
+
+  function getGenreSvg(tags, size) {
+    var sz = size || 22;
+    var t = (tags || '').toLowerCase();
+    if (t.indexOf('sleep') !== -1 || t.indexOf('ambient') !== -1 || t.indexOf('drone') !== -1) {
+      return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"/></svg>';
     }
-    if (t.includes('chill')) {
-      return `<svg shape-rendering="crispEdges" width="${size}" height="${size}" viewBox="0 0 16 16" fill="rgba(255,255,255,0.92)"><rect x="4" y="2" width="8" height="2"/><rect x="2" y="4" width="2" height="8"/><rect x="12" y="4" width="2" height="8"/><rect x="4" y="8" width="2" height="4"/><rect x="10" y="8" width="2" height="4"/></svg>`;
+    if (t.indexOf('house') !== -1 || t.indexOf('trance') !== -1 || t.indexOf('dance') !== -1 || t.indexOf('club') !== -1) {
+      return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="rgba(255,255,255,0.9)" aria-hidden="true"><rect x="4" y="11" width="3" height="9" rx="1"/><rect x="10.5" y="5" width="3" height="15" rx="1"/><rect x="17" y="8" width="3" height="12" rx="1"/></svg>';
     }
-    return `<svg shape-rendering="crispEdges" width="${size}" height="${size}" viewBox="0 0 16 16" fill="rgba(255,255,255,0.92)"><rect x="7" y="7" width="2" height="2"/><rect x="4" y="5" width="2" height="6"/><rect x="10" y="5" width="2" height="6"/><rect x="1" y="3" width="2" height="10"/><rect x="13" y="3" width="2" height="10"/></svg>`;
+    if (t.indexOf('jazz') !== -1 || t.indexOf('lounge') !== -1) {
+      return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/></svg>';
+    }
+    if (t.indexOf('chill') !== -1) {
+      return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 15c2-4 4-4 6 0s4 4 6 0 4-4 4 0"/><path d="M4 10c2-4 4-4 6 0s4 4 6 0 4-4 4 0" opacity="0.55"/></svg>';
+    }
+    return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2" fill="rgba(255,255,255,0.9)"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7"/><path d="M5.5 18.5a9.2 9.2 0 0 1 0-13M18.5 5.5a9.2 9.2 0 0 1 0 13" opacity="0.55"/></svg>';
   }
 
   function hashColor(str) {
-    const palette = ['#1db954', '#3a86ff', '#8338ec', '#ff006e', '#fb5607', '#2a9d8f', '#4361ee', '#b56576'];
-    let h = 0;
-    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+    var palette = ['#1f7a5c', '#2b5ea8', '#6842a8', '#b82552', '#c85a17', '#1e7874', '#384ea8', '#8c435a'];
+    var h = 0;
+    for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
     return palette[Math.abs(h) % palette.length];
   }
 
   function isFavorite(station) {
-    return station && state.favorites.some(f => f.id === station.id);
+    return Boolean(station && state.favorites.some(function (f) { return f.id === station.id; }));
   }
 
   function toggleFavorite(station) {
-    const target = station || state.currentStation;
-    if (!target) return;
-    const idx = state.favorites.findIndex(f => f.id === target.id);
-    if (idx >= 0) {
-      state.favorites.splice(idx, 1);
-      showToast('Removed from Favorites: ' + target.name);
-    } else {
-      state.favorites.unshift(target);
-      showToast('Added to Favorites: ' + target.name);
+    var target = station || state.currentStation;
+    if (!target) {
+      showToast('Select a station first');
+      return;
     }
+    var result = Logic && typeof Logic.toggleFavoriteList === 'function'
+      ? Logic.toggleFavoriteList(state.favorites, target)
+      : (function () {
+          var next = state.favorites.slice();
+          var idx = next.findIndex(function (f) { return f.id === target.id; });
+          if (idx >= 0) {
+            next.splice(idx, 1);
+            return { favorites: next, added: false };
+          }
+          next.unshift(target);
+          return { favorites: next, added: true };
+        })();
+
+    state.favorites = result.favorites;
+    showToast((result.added ? 'Saved to Favorites · ' : 'Removed from Favorites · ') + target.name);
     saveJSON(STORAGE_FAVS, state.favorites);
     updatePlayerUI();
+    syncRowFavoriteIndicators(target.id, result.added);
     if (state.category === 'favorites') {
       renderCurrentView(false);
     }
   }
 
-  function getOrderedUrls(station) {
-    const raw = (RadioCatalog.getCandidateUrls ? RadioCatalog.getCandidateUrls(station) : [station.url, station.fallbackUrl]).filter(Boolean);
-    const rec = state.qosStore[station.id];
-    if (!rec || !rec.urlStats) return raw;
-    return raw.slice().sort((a, b) => {
-      if (a === rec.bestUrl) return -1;
-      if (b === rec.bestUrl) return 1;
-      const sa = rec.urlStats[a] || { ok: 0, fail: 0, latencyMs: 9999 };
-      const sb = rec.urlStats[b] || { ok: 0, fail: 0, latencyMs: 9999 };
-      const scoreA = (sa.ok - sa.fail * 2) * 1000 - (sa.latencyMs || 500);
-      const scoreB = (sb.ok - sb.fail * 2) * 1000 - (sb.latencyMs || 500);
-      return scoreB - scoreA;
+  function syncRowFavoriteIndicators(stationId, favState) {
+    if (!stationId) return;
+    document.querySelectorAll('[data-id="' + CSS.escape(stationId) + '"]').forEach(function (el) {
+      var favEl = el.querySelector('.row-fav');
+      if (favEl) {
+        favEl.classList.toggle('active', favState);
+        favEl.textContent = favState ? '♥' : '♡';
+      }
+      var artWrap = el.querySelector('.card-art-wrap');
+      if (artWrap) {
+        var existingDot = artWrap.querySelector('.card-fav-dot');
+        if (favState && !existingDot) {
+          var dot = document.createElement('span');
+          dot.className = 'card-fav-dot';
+          dot.textContent = '♥';
+          artWrap.appendChild(dot);
+        } else if (!favState && existingDot) {
+          existingDot.remove();
+        }
+      }
     });
+  }
+
+  function getOrderedUrls(station) {
+    var raw = (RadioCatalog.getCandidateUrls ? RadioCatalog.getCandidateUrls(station) : [station.url, station.fallbackUrl]).filter(Boolean);
+    var rec = state.qosStore[station.id];
+    if (Logic && typeof Logic.orderCandidateUrls === 'function') {
+      return Logic.orderCandidateUrls(raw, rec);
+    }
+    return raw;
   }
 
   function recordUrlQos(stationId, url, ok, latencyMs) {
     if (!stationId || !url) return;
-    const now = Date.now();
-    const rec = state.qosStore[stationId] || { okCount: 0, failCount: 0, urlStats: {} };
-    const uStat = rec.urlStats[url] || { ok: 0, fail: 0, latencyMs: 0 };
+    var now = Date.now();
+    var rec = state.qosStore[stationId] || { okCount: 0, failCount: 0, urlStats: {} };
+    var uStat = rec.urlStats[url] || { ok: 0, fail: 0, latencyMs: 0 };
     if (ok) {
       rec.okCount = (rec.okCount || 0) + 1;
       rec.lastOkAt = now;
@@ -185,7 +237,7 @@
   }
 
   function startStreamAtIndex(station, idx) {
-    const url = state.currentUrls[idx];
+    var url = state.currentUrls[idx];
     if (!url) return false;
     state.currentUrlIndex = idx;
 
@@ -197,27 +249,27 @@
     audio.removeAttribute('src');
     audio.load();
 
-    const isHls = url.toLowerCase().includes('.m3u8');
+    var isHls = url.toLowerCase().indexOf('.m3u8') !== -1;
     if (isHls && window.Hls && Hls.isSupported()) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: true });
       hls.loadSource(url);
       hls.attachMedia(audio);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        audio.play().catch(() => {});
+      hls.on(Hls.Events.MANIFEST_PARSED, function () {
+        audio.play().catch(function () {});
       });
-      hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal) handlePlaybackError(station);
+      hls.on(Hls.Events.ERROR, function (_, data) {
+        if (data && data.fatal) handlePlaybackError(station);
       });
     } else {
       audio.src = url;
-      audio.play().catch(() => {});
+      audio.play().catch(function () {});
     }
     return true;
   }
 
   function playStation(station, queueList) {
     if (!station) return;
-    const urls = getOrderedUrls(station);
+    var urls = getOrderedUrls(station);
     if (!urls.length) return;
     if (Array.isArray(queueList) && queueList.length) {
       state.activeQueue = queueList;
@@ -228,25 +280,25 @@
     state.currentUrlIndex = 0;
     saveJSON(STORAGE_LAST, station);
 
-    // Update recent list
-    state.recent = [station, ...state.recent.filter(r => r.id !== station.id)].slice(0, 12);
+    state.recent = [station].concat(state.recent.filter(function (r) { return r.id !== station.id; })).slice(0, 12);
     saveJSON(STORAGE_RECENT, state.recent);
 
     startStreamAtIndex(station, 0);
 
     state.isPlaying = true;
+    window.__radioIsPlaying = true;
     updatePlayerUI();
     highlightPlayingCards();
     resetInactivityTimer();
   }
 
   function handlePlaybackError(station) {
-    const failedUrl = state.currentUrls[state.currentUrlIndex];
+    var failedUrl = state.currentUrls[state.currentUrlIndex];
     recordUrlQos(station.id, failedUrl, false);
 
-    const nextIdx = state.currentUrlIndex + 1;
+    var nextIdx = state.currentUrlIndex + 1;
     if (nextIdx < state.currentUrls.length) {
-      showToast(`Mirror ${nextIdx + 1}/${state.currentUrls.length}: ${station.name}`);
+      showToast('Switching mirror (' + (nextIdx + 1) + '/' + state.currentUrls.length + ') · ' + station.name);
       startStreamAtIndex(station, nextIdx);
       return;
     }
@@ -254,29 +306,33 @@
     state.healthCache[station.id] = { online: false, checkedAt: Date.now() };
     applyHealthToDom(station.id, false);
     state.isPlaying = false;
+    window.__radioIsPlaying = false;
     updatePlayerUI();
-    showToast('Stream unavailable: ' + station.name);
+    highlightPlayingCards();
+    showToast('Stream unavailable · ' + station.name);
   }
 
-  audio.addEventListener('playing', () => {
+  audio.addEventListener('playing', function () {
     state.isPlaying = true;
     window.__radioIsPlaying = true;
     if (state.currentStation) {
-      const activeUrl = state.currentUrls[state.currentUrlIndex];
+      var activeUrl = state.currentUrls[state.currentUrlIndex];
       recordUrlQos(state.currentStation.id, activeUrl, true);
       state.healthCache[state.currentStation.id] = { online: true, checkedAt: Date.now(), bestUrl: activeUrl };
       applyHealthToDom(state.currentStation.id, true);
     }
     updatePlayerUI();
+    highlightPlayingCards();
   });
 
-  audio.addEventListener('pause', () => {
+  audio.addEventListener('pause', function () {
     state.isPlaying = false;
     window.__radioIsPlaying = false;
     updatePlayerUI();
+    highlightPlayingCards();
   });
 
-  audio.addEventListener('error', () => {
+  audio.addEventListener('error', function () {
     if (state.currentStation && state.isPlaying) {
       handlePlaybackError(state.currentStation);
     }
@@ -284,234 +340,297 @@
 
   function togglePlayPause() {
     if (!state.currentStation) {
-      const first = state.romaniaStations[0] || RadioCatalog.CURATED_ADFREE[0];
+      var first = state.romaniaStations[0] || RadioCatalog.CURATED_ADFREE[0];
       if (first) playStation(first, state.romaniaStations);
       return;
     }
     if (state.isPlaying) {
       audio.pause();
     } else {
-      audio.play().catch(() => playStation(state.currentStation));
+      audio.play().catch(function () {
+        playStation(state.currentStation);
+      });
     }
   }
 
   function playRelative(delta) {
-    const queue = state.activeQueue.length ? state.activeQueue : state.romaniaStations;
+    var queue = state.activeQueue.length ? state.activeQueue : state.romaniaStations;
     if (!queue.length) return;
     if (!state.currentStation) {
       playStation(queue[0], queue);
       return;
     }
-    const idx = queue.findIndex(s => s.id === state.currentStation.id);
-    for (let step = 1; step <= queue.length; step++) {
-      const candIdx = (idx === -1 ? 0 : (idx + delta * step + queue.length * 2) % queue.length);
-      const cand = queue[candIdx];
-      const h = state.healthCache[cand.id];
-      if (!h || h.online !== false || step === queue.length) {
-        playStation(cand, queue);
-        return;
-      }
+    var nextIdx = Logic && typeof Logic.findNextPlayableIndex === 'function'
+      ? Logic.findNextPlayableIndex(queue, state.currentStation.id, delta, state.healthCache)
+      : 0;
+    if (nextIdx >= 0 && queue[nextIdx]) {
+      playStation(queue[nextIdx], queue);
     }
   }
 
-  function updateThemeUI(info) {
-    const st = info || (window.PixelScene && window.PixelScene.getState());
-    if (!st) return;
-    function applyLayoutMode(full) {
-    const appEl = document.getElementById('app');
+  function applyLayoutMode(full) {
     if (appEl) appEl.classList.toggle('layout-full', full);
     if (els.btnLayout) els.btnLayout.textContent = full ? 'View: Full' : 'View: Split';
     try { localStorage.setItem(STORAGE_LAYOUT, full ? 'full' : 'split'); } catch (e) {}
   }
 
-  if (els.btnLayout) {
-    els.btnLayout.addEventListener('click', () => {
-      const appEl = document.getElementById('app');
-      const nextFull = !(appEl && appEl.classList.contains('layout-full'));
-      applyLayoutMode(nextFull);
-    });
-  }
+  function updateThemeUI(info) {
+    var st = info || (window.PixelScene && window.PixelScene.getState());
+    if (!st) return;
 
-  if (els.btnTheme) {
+    if (els.btnTheme) {
       els.btnTheme.textContent = st.mode === 'auto'
-        ? `Theme: Auto (${st.detail})`
-        : st.mode === 'weather'
-          ? `Theme: Weather`
-          : `Theme: ${st.label}`;
+        ? 'Scene: Auto'
+        : ('Scene: ' + st.label);
     }
     if (els.showcaseTheme) {
       els.showcaseTheme.textContent = st.mode === 'auto'
-        ? `Auto Style → ${st.detail}`
-        : st.mode === 'weather'
-          ? `Weather: ${st.detail}`
-          : `Theme: ${st.label}`;
+        ? ('Auto · ' + st.detail)
+        : ('Scene · ' + st.detail);
+    }
+    if (els.oledSceneLabel) {
+      els.oledSceneLabel.textContent = st.detail || st.label;
+    }
+    if (els.weatherDisplay && st.env && st.env.temp !== null && typeof st.env.temp === 'number') {
+      els.weatherDisplay.textContent = st.env.city + ' · ' + st.env.temp + '°C';
+      els.weatherDisplay.classList.remove('hidden');
+    }
+    if (appEl) {
+      appEl.setAttribute('data-scene', st.activeKey || 'auto');
+    }
+  }
+
+  function renderArtInto(container, station) {
+    if (!container) return;
+    if (!station) {
+      container.style.background = '#171a29';
+      container.innerHTML = '<span class="art-initials">R</span>';
+      return;
+    }
+    var bg = station.color || hashColor(station.name);
+    var initials = escapeHtml(getInitials(station.name));
+    if (station.favicon) {
+      container.style.background = bg;
+      container.innerHTML = '<img src="' + escapeHtml(station.favicon) + '" alt="' + escapeHtml(station.name) + '" onerror="this.parentElement.innerHTML=\'<span class=\\\'art-initials\\\'>' + initials + '</span>\'">';
+    } else {
+      container.style.background = 'linear-gradient(135deg,' + bg + ',#0b0e18)';
+      container.innerHTML = '<span class="art-initials">' + initials + '</span>';
     }
   }
 
   function updatePlayerUI() {
-    const s = state.currentStation;
+    var s = state.currentStation;
+    if (appEl) {
+      appEl.setAttribute('data-playing', state.isPlaying ? 'true' : 'false');
+    }
     if (!s) {
       els.playerName.textContent = 'Select a station';
-      els.playerSub.textContent = 'Press OK on any channel to play';
+      els.playerSub.textContent = 'OK = Play · Arrows = Navigate';
       els.playerLiveBadge.classList.add('hidden');
       els.btnPlay.innerHTML = SVG_PLAY;
       els.btnFav.classList.remove('fav-active');
       els.btnFav.innerHTML = SVG_HEART_EMPTY;
+      renderArtInto(els.playerArt, null);
+      renderArtInto(els.showcaseArt, null);
       if (els.showcaseTitle) els.showcaseTitle.textContent = 'Select a station';
-      if (els.showcaseSub) els.showcaseSub.textContent = 'Press OK to play';
+      if (els.showcaseSub) els.showcaseSub.textContent = 'Press OK on any channel to listen';
       if (els.showcaseStatus) els.showcaseStatus.textContent = 'READY';
+      if (els.showcaseLiveDot) els.showcaseLiveDot.classList.add('hidden');
       if (els.eqBars) els.eqBars.classList.remove('active');
+      if (els.oledEq) els.oledEq.classList.remove('active');
+      if (els.oledStation) els.oledStation.textContent = 'Ready to Listen';
+      if (els.oledGenre) els.oledGenre.textContent = 'Select a station to start streaming';
       return;
     }
 
+    var cleanMeta = formatTags(s.tags, 3);
+    var origin = s.adFree ? 'Ad-Free' : (s.country || 'Live');
+
     els.playerName.textContent = s.name;
-    els.playerSub.textContent = `${s.adFree ? 'Ad-Free' : (s.country || 'LIVE')} • ${s.tags || 'Radio'}`;
+    els.playerSub.textContent = origin + ' · ' + cleanMeta;
     els.playerLiveBadge.classList.toggle('hidden', !state.isPlaying);
     els.btnPlay.innerHTML = state.isPlaying ? SVG_PAUSE : SVG_PLAY;
 
     if (els.showcaseTitle) els.showcaseTitle.textContent = s.name;
-    if (els.showcaseSub) els.showcaseSub.textContent = s.tags || 'Live Radio';
+    if (els.showcaseSub) els.showcaseSub.textContent = origin + ' · ' + cleanMeta;
     if (els.showcaseStatus) {
       els.showcaseStatus.textContent = state.isPlaying
-        ? (s.bitrate ? `LIVE ${s.bitrate}K` : 'LIVE')
+        ? (s.bitrate ? ('ON AIR · ' + s.bitrate + ' KBPS') : 'ON AIR')
         : 'PAUSED';
     }
+    if (els.showcaseLiveDot) els.showcaseLiveDot.classList.toggle('hidden', !state.isPlaying);
     if (els.eqBars) els.eqBars.classList.toggle('active', state.isPlaying);
+    if (els.oledEq) els.oledEq.classList.toggle('active', state.isPlaying);
+
     if (window.PixelScene) {
       window.PixelScene.setStationContext({ category: state.category, tags: s.tags, name: s.name });
     }
 
-    const fav = isFavorite(s);
+    var fav = isFavorite(s);
     els.btnFav.classList.toggle('fav-active', fav);
     els.btnFav.innerHTML = fav ? SVG_HEART_FULL : SVG_HEART_EMPTY;
 
-    if (s.favicon) {
-      els.playerArt.innerHTML = `<img src="${s.favicon}" alt="" onerror="this.parentElement.innerHTML='<span class=\\'art-initials\\'>${getInitials(s.name)}</span>'">`;
-    } else {
-      els.playerArt.style.background = s.color || hashColor(s.name);
-      els.playerArt.innerHTML = `<span class="art-initials" style="color:#fff">${getInitials(s.name)}</span>`;
-    }
+    renderArtInto(els.playerArt, s);
+    renderArtInto(els.showcaseArt, s);
 
-    els.oledStation.textContent = s.name;
-    els.oledGenre.textContent = `${s.adFree ? 'Ad-Free' : (s.country || 'Radio')} • ${s.tags || ''}`;
+    if (els.oledStation) els.oledStation.textContent = s.name;
+    if (els.oledGenre) els.oledGenre.textContent = origin + ' · ' + cleanMeta;
   }
 
   function highlightPlayingCards() {
-    const currentId = state.currentStation ? state.currentStation.id : null;
-    document.querySelectorAll('.station-card, .station-row').forEach(card => {
-      card.classList.toggle('playing', card.dataset.id === currentId);
+    var currentId = state.currentStation ? state.currentStation.id : null;
+    document.querySelectorAll('.station-card, .station-row').forEach(function (card) {
+      var isCurrent = card.dataset.id === currentId;
+      card.classList.toggle('playing', isCurrent);
+
+      if (card.classList.contains('station-row')) {
+        var idxEl = card.querySelector('.row-index');
+        if (idxEl) {
+          if (isCurrent && state.isPlaying) {
+            idxEl.innerHTML = '<span class="row-mini-eq" aria-hidden="true"><span></span><span></span><span></span></span>';
+          } else {
+            idxEl.textContent = formatIndex(Number(card.dataset.index || 0));
+          }
+        }
+      } else if (card.classList.contains('station-card')) {
+        var wrap = card.querySelector('.card-art-wrap');
+        if (wrap) {
+          var tag = wrap.querySelector('.card-playing-tag');
+          if (isCurrent && state.isPlaying && !tag) {
+            var span = document.createElement('span');
+            span.className = 'card-playing-tag';
+            span.textContent = 'ON AIR';
+            wrap.appendChild(span);
+          } else if ((!isCurrent || !state.isPlaying) && tag) {
+            tag.remove();
+          }
+        }
+      }
     });
   }
 
   function createStationCard(station, queueList) {
-    const btn = document.createElement('button');
+    var btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'station-card focusable';
-    if (state.currentStation && state.currentStation.id === station.id) {
-      btn.classList.add('playing');
-    }
+    var isCurrent = Boolean(state.currentStation && state.currentStation.id === station.id);
+    if (isCurrent) btn.classList.add('playing');
     btn.dataset.id = station.id;
     btn.dataset.group = 'cards';
+    btn.setAttribute('aria-label', 'Play ' + station.name);
 
-    const bg = station.color || hashColor(station.name);
-    const svg = getGenreSvg(station.tags, 54);
-    const favHtml = isFavorite(station) ? '<span class="card-fav-dot">♥</span>' : '';
-    const badgeText = station.adFree ? 'AD-FREE' : (station.country || 'LIVE');
-    const badgeClass = station.adFree ? 'card-badge adfree' : 'card-badge';
+    var bg = station.color || hashColor(station.name);
+    var svg = getGenreSvg(station.tags, 46);
+    var favHtml = isFavorite(station) ? '<span class="card-fav-dot" aria-hidden="true">♥</span>' : '';
+    var playingTag = (isCurrent && state.isPlaying) ? '<span class="card-playing-tag">ON AIR</span>' : '';
 
-    const artHtml = station.favicon
-      ? `<img class="card-art-img" src="${station.favicon}" loading="lazy" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-         <div class="card-art-fallback" style="display:none;background:linear-gradient(135deg,${bg},#0b0f14)">${svg}</div>`
-      : `<div class="card-art-fallback" style="background:linear-gradient(135deg,${bg},#0b0f14)">${svg}</div>`;
+    var artHtml = station.favicon
+      ? '<img class="card-art-img" src="' + escapeHtml(station.favicon) + '" loading="lazy" alt="' + escapeHtml(station.name) + '" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">' +
+        '<div class="card-art-fallback" style="display:none;background:linear-gradient(135deg,' + bg + ',#0b0e18)">' + svg + '</div>'
+      : '<div class="card-art-fallback" style="background:linear-gradient(135deg,' + bg + ',#0b0e18)">' + svg + '</div>';
 
-    btn.innerHTML = `
-      <div class="card-art-wrap">
-        ${artHtml}
-        <span class="${badgeClass}">${badgeText}</span>
-        ${favHtml}
-      </div>
-      <div class="card-title">${escapeHtml(station.name)}</div>
-      <div class="card-sub">${escapeHtml(station.tags || 'Live Radio')}</div>
-    `;
+    btn.innerHTML =
+      '<div class="card-art-wrap">' +
+        artHtml +
+        playingTag +
+        favHtml +
+      '</div>' +
+      '<div class="card-title">' + escapeHtml(station.name) + '</div>' +
+      '<div class="card-sub">' + escapeHtml(formatTags(station.tags, 2)) + '</div>';
 
-    btn.addEventListener('click', () => playStation(station, queueList));
+    btn.addEventListener('click', function () {
+      playStation(station, queueList);
+    });
     return btn;
   }
 
   function createStationRow(station, index, queueList) {
-    const btn = document.createElement('div');
-    btn.setAttribute('role', 'button');
-    btn.setAttribute('tabindex', '0');
+    var btn = document.createElement('button');
+    btn.type = 'button';
     btn.className = 'station-row focusable';
-    const isCurrent = state.currentStation && state.currentStation.id === station.id;
+    var isCurrent = Boolean(state.currentStation && state.currentStation.id === station.id);
     if (isCurrent) btn.classList.add('playing');
     btn.dataset.id = station.id;
+    btn.dataset.index = String(index);
     btn.dataset.group = 'cards';
 
-    const bg = station.color || hashColor(station.name);
-    const svg = getGenreSvg(station.tags, 26);
-    const fav = isFavorite(station);
-    const badgeText = station.adFree ? 'AD-FREE' : (station.country || 'LIVE');
-    const badgeClass = station.adFree ? 'row-pill adfree' : 'row-pill';
-    const health = state.healthCache[station.id];
-    const isOffline = health && health.online === false;
+    var bg = station.color || hashColor(station.name);
+    var svg = getGenreSvg(station.tags, 19);
+    var fav = isFavorite(station);
+    var originText = station.adFree ? 'AD-FREE' : (station.country || 'LIVE');
+    var originClass = station.adFree ? 'row-origin adfree' : 'row-origin';
+    var health = state.healthCache[station.id];
+    var isOffline = Boolean(health && health.online === false);
     if (isOffline) btn.classList.add('offline');
-    const statusDotClass = !health ? 'status-dot' : (health.online ? 'status-dot online' : 'status-dot offline');
+    var statusDotClass = !health ? 'status-dot' : (health.online ? 'status-dot online' : 'status-dot offline');
 
-    const artHtml = station.favicon
-      ? `<img src="${station.favicon}" loading="lazy" decoding="async" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-         <div style="display:none;width:100%;height:100%;align-items:center;justify-content:center;background:linear-gradient(135deg,${bg},#0b0f14)">${svg}</div>`
-      : `<div style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;background:linear-gradient(135deg,${bg},#0b0f14)">${svg}</div>`;
+    var artHtml = station.favicon
+      ? '<img src="' + escapeHtml(station.favicon) + '" loading="lazy" decoding="async" alt="" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">' +
+        '<div style="display:none;width:100%;height:100%;align-items:center;justify-content:center;background:linear-gradient(135deg,' + bg + ',#0b0e18)">' + svg + '</div>'
+      : '<div style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;background:linear-gradient(135deg,' + bg + ',#0b0e18)">' + svg + '</div>';
 
-    btn.innerHTML = `
-      <span class="row-index">${isCurrent && state.isPlaying ? '▶' : (index + 1)}</span>
-      <div class="row-art">${artHtml}</div>
-      <div class="row-info">
-        <div class="row-title">${escapeHtml(station.name)}</div>
-        <div class="row-tags">${escapeHtml(station.tags || 'Live Radio')}</div>
-      </div>
-      <div class="row-meta">
-        <span class="${statusDotClass}" title="${!health ? 'Checking...' : (health.online ? 'Online' : 'Offline')}"></span>
-        ${isOffline ? '<span class="row-pill offline-pill">OFFLINE</span>' : ''}
-        ${station.bitrate ? `<span class="row-pill">${station.bitrate}k</span>` : ''}
-        <span class="${badgeClass}">${badgeText}</span>
-      </div>
-      <span class="row-fav ${fav ? 'active' : ''}">${fav ? '♥' : '♡'}</span>
-    `;
+    var idxHtml = (isCurrent && state.isPlaying)
+      ? '<span class="row-mini-eq" aria-hidden="true"><span></span><span></span><span></span></span>'
+      : formatIndex(index);
 
-    btn.addEventListener('click', () => playStation(station, queueList));
+    btn.innerHTML =
+      '<span class="row-index">' + idxHtml + '</span>' +
+      '<div class="row-art">' + artHtml + '</div>' +
+      '<div class="row-info">' +
+        '<div class="row-title">' + escapeHtml(station.name) + '</div>' +
+        '<div class="row-tags">' + escapeHtml(formatTags(station.tags, 3)) + '</div>' +
+      '</div>' +
+      '<div class="row-meta">' +
+        '<span class="' + statusDotClass + '" title="' + (!health ? 'Checking stream' : (health.online ? 'Online' : 'Offline')) + '"></span>' +
+        (isOffline ? '<span class="row-offline-text">OFFLINE</span>' : '') +
+        (station.bitrate ? '<span class="row-spec">' + station.bitrate + 'k</span>' : '') +
+        '<span class="' + originClass + '">' + escapeHtml(originText) + '</span>' +
+      '</div>' +
+      '<span class="row-fav ' + (fav ? 'active' : '') + '" aria-hidden="true">' + (fav ? '♥' : '♡') + '</span>';
+
+    btn.addEventListener('click', function () {
+      playStation(station, queueList);
+    });
     return btn;
   }
 
   function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, c => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[c]));
+    return String(str).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
   }
 
-  function renderSection(title, stations, layout = 'row') {
-    const section = document.createElement('section');
+  function renderSection(title, stations, layout) {
+    var mode = layout || 'list';
+    var section = document.createElement('section');
     section.className = 'section-block';
 
-    const header = document.createElement('div');
+    var header = document.createElement('div');
     header.className = 'section-header';
-    header.innerHTML = `<h2 class="section-title">${title}</h2><span class="section-count">${stations.length} channels</span>`;
+    header.innerHTML = '<h2 class="section-title">' + escapeHtml(title) + '</h2><span class="section-count">' + stations.length + ' channels</span>';
     section.appendChild(header);
 
     if (!stations.length) {
-      const empty = document.createElement('div');
+      var empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.textContent = 'No stations found in this section.';
+      empty.textContent = state.category === 'favorites'
+        ? 'No favorite stations yet. Press the heart button while listening to save channels here.'
+        : 'No stations found in this category.';
       section.appendChild(empty);
       return section;
     }
 
-    const container = document.createElement('div');
-    if (layout === 'list') {
+    var container = document.createElement('div');
+    if (mode === 'list') {
       container.className = 'stations-list';
-      stations.forEach((st, idx) => container.appendChild(createStationRow(st, idx, stations)));
+      stations.forEach(function (st, idx) {
+        container.appendChild(createStationRow(st, idx, stations));
+      });
     } else {
-      container.className = layout === 'grid' ? 'cards-grid' : 'cards-row';
-      stations.forEach(st => container.appendChild(createStationCard(st, stations)));
+      container.className = 'cards-grid';
+      stations.forEach(function (st) {
+        container.appendChild(createStationCard(st, stations));
+      });
     }
     section.appendChild(container);
     scheduleHealthCheck(stations);
@@ -519,45 +638,45 @@
   }
 
   // Automatic & recurrent multi-stream QoS health check (5 min TTL)
-  const HEALTH_TTL_MS = 5 * 60 * 1000;
+  var HEALTH_TTL_MS = 5 * 60 * 1000;
 
   function probeSingleUrl(url) {
-    return new Promise((resolve) => {
+    return new Promise(function (resolve) {
       if (!url) return resolve({ ok: false, latencyMs: 9999 });
-      const t0 = Date.now();
-      if (url.toLowerCase().includes('.m3u8')) {
+      var t0 = Date.now();
+      if (url.toLowerCase().indexOf('.m3u8') !== -1) {
         fetch(url, { method: 'GET', mode: 'no-cors' })
-          .then(() => resolve({ ok: true, latencyMs: Date.now() - t0 }))
-          .catch(() => resolve({ ok: false, latencyMs: 9999 }));
+          .then(function () { resolve({ ok: true, latencyMs: Date.now() - t0 }); })
+          .catch(function () { resolve({ ok: false, latencyMs: 9999 }); });
         return;
       }
 
-      const probe = new Audio();
+      var probe = new Audio();
       probe.preload = 'metadata';
-      let done = false;
+      var done = false;
 
-      const finish = (ok) => {
+      var finish = function (ok) {
         if (done) return;
         done = true;
         clearTimeout(timer);
         probe.src = '';
         probe.load();
-        resolve({ ok, latencyMs: Date.now() - t0 });
+        resolve({ ok: ok, latencyMs: Date.now() - t0 });
       };
 
-      const timer = setTimeout(() => finish(false), 4500);
-      probe.addEventListener('loadedmetadata', () => finish(true), { once: true });
-      probe.addEventListener('canplay', () => finish(true), { once: true });
-      probe.addEventListener('error', () => finish(false), { once: true });
+      var timer = setTimeout(function () { finish(false); }, 4500);
+      probe.addEventListener('loadedmetadata', function () { finish(true); }, { once: true });
+      probe.addEventListener('canplay', function () { finish(true); }, { once: true });
+      probe.addEventListener('error', function () { finish(false); }, { once: true });
       probe.src = url;
     });
   }
 
   async function probeStation(station) {
     if (!station) return false;
-    const urls = getOrderedUrls(station).slice(0, 3);
-    for (let i = 0; i < urls.length; i++) {
-      const res = await probeSingleUrl(urls[i]);
+    var urls = getOrderedUrls(station).slice(0, 3);
+    for (var i = 0; i < urls.length; i++) {
+      var res = await probeSingleUrl(urls[i]);
       recordUrlQos(station.id, urls[i], res.ok, res.latencyMs);
       if (res.ok) return true;
     }
@@ -565,24 +684,24 @@
   }
 
   function applyHealthToDom(stationId, online) {
-    document.querySelectorAll(`[data-id="${CSS.escape(stationId)}"]`).forEach(el => {
+    document.querySelectorAll('[data-id="' + CSS.escape(stationId) + '"]').forEach(function (el) {
       el.classList.toggle('offline', !online);
-      const dot = el.querySelector('.status-dot');
+      var dot = el.querySelector('.status-dot');
       if (dot) {
         dot.classList.remove('online', 'offline');
         dot.classList.add(online ? 'online' : 'offline');
         dot.title = online ? 'Online' : 'Offline';
       }
-      const meta = el.querySelector('.row-meta');
+      var meta = el.querySelector('.row-meta');
       if (meta) {
-        const existingPill = meta.querySelector('.offline-pill');
-        if (!online && !existingPill) {
-          const pill = document.createElement('span');
-          pill.className = 'row-pill offline-pill';
-          pill.textContent = 'OFFLINE';
-          meta.insertBefore(pill, meta.children[1] || null);
-        } else if (online && existingPill) {
-          existingPill.remove();
+        var existingLabel = meta.querySelector('.row-offline-text');
+        if (!online && !existingLabel) {
+          var label = document.createElement('span');
+          label.className = 'row-offline-text';
+          label.textContent = 'OFFLINE';
+          meta.insertBefore(label, meta.children[1] || null);
+        } else if (online && existingLabel) {
+          existingLabel.remove();
         }
       }
     });
@@ -592,9 +711,9 @@
     if (state.healthRunning) return;
     state.healthRunning = true;
     while (state.healthQueue.length) {
-      const batch = state.healthQueue.splice(0, 2);
-      await Promise.all(batch.map(async (st) => {
-        const ok = await probeStation(st);
+      var batch = state.healthQueue.splice(0, 2);
+      await Promise.all(batch.map(async function (st) {
+        var ok = await probeStation(st);
         state.healthCache[st.id] = { online: ok, checkedAt: Date.now() };
         applyHealthToDom(st.id, ok);
       }));
@@ -602,12 +721,19 @@
     state.healthRunning = false;
   }
 
+  var bootHealthReady = false;
+  var pendingBootStations = null;
+
   function scheduleHealthCheck(stations) {
-    const now = Date.now();
-    stations.slice(0, 25).forEach(st => {
-      const cached = state.healthCache[st.id];
+    if (!bootHealthReady) {
+      pendingBootStations = stations;
+      return;
+    }
+    var now = Date.now();
+    stations.slice(0, 25).forEach(function (st) {
+      var cached = state.healthCache[st.id];
       if (!cached || (now - cached.checkedAt) > HEALTH_TTL_MS) {
-        if (!state.healthQueue.some(q => q.id === st.id)) {
+        if (!state.healthQueue.some(function (q) { return q.id === st.id; })) {
           state.healthQueue.push(st);
         }
       }
@@ -615,59 +741,76 @@
     processHealthQueue();
   }
 
-  setInterval(() => {
-    const visibleIds = Array.from(document.querySelectorAll('.station-row, .station-card')).map(el => el.dataset.id);
+  setTimeout(function () {
+    bootHealthReady = true;
+    if (pendingBootStations && pendingBootStations.length) {
+      var queued = pendingBootStations;
+      pendingBootStations = null;
+      scheduleHealthCheck(queued);
+    }
+  }, 1800);
+
+  setInterval(function () {
+    var visibleIds = Array.from(document.querySelectorAll('.station-row, .station-card')).map(function (el) { return el.dataset.id; });
     if (!visibleIds.length) return;
-    const pool = [...state.romaniaStations, ...RadioCatalog.CURATED_ADFREE, ...state.favorites, ...state.searchResults];
-    const toCheck = visibleIds
-      .map(id => pool.find(s => s.id === id))
+    var pool = state.romaniaStations.concat(RadioCatalog.CURATED_ADFREE, state.favorites);
+    var toCheck = visibleIds
+      .map(function (id) { return pool.find(function (s) { return s.id === id; }); })
       .filter(Boolean);
     if (toCheck.length) scheduleHealthCheck(toCheck);
   }, HEALTH_TTL_MS);
 
-  async function renderCurrentView(preserveFocus = true) {
-    if (!preserveFocus) {
-      document.getElementById('main-content').scrollTop = 0;
+  async function renderCurrentView(preserveFocus) {
+    var keepFocus = preserveFocus !== false;
+    if (!keepFocus) {
+      els.contentArea.scrollTop = 0;
     }
 
-    document.querySelectorAll('#genre-tabs .tag-chip').forEach(c => {
-      c.classList.toggle('active', c.dataset.cat === state.category);
+    if (appEl) {
+      appEl.setAttribute('data-category', state.category);
+    }
+
+    document.querySelectorAll('#genre-tabs .tag-chip').forEach(function (c) {
+      var active = c.dataset.cat === state.category;
+      c.classList.toggle('active', active);
+      c.setAttribute('aria-selected', active ? 'true' : 'false');
     });
 
     els.contentArea.innerHTML = '';
 
-    const catTitles = {
-      romania: 'Top Romania (Public & Online)',
-      house_trance: 'House / Trance',
-      pop: 'Pop',
-      chillout: 'Chillout / Chillstep',
-      lounge_jazz: 'Lounge / Jazz',
-      sleep: 'Sleep Music',
-      adfree: 'Ad-Free • Ambient & Chill (SomaFM)',
-      favorites: 'Your Favorite Stations'
+    var catTitles = {
+      romania: 'Top Romania · Public & Online',
+      house_trance: 'House & Trance',
+      pop: 'Pop Hits',
+      chillout: 'Chillout & Downtempo',
+      lounge_jazz: 'Lounge & Nu-Jazz',
+      sleep: 'Sleep & Deep Ambient',
+      adfree: 'Ad-Free · SomaFM Curated',
+      favorites: 'Saved Favorites'
     };
     els.viewSubtitle.textContent = catTitles[state.category] || 'Radio';
 
     if (state.category === 'romania') {
       els.contentArea.appendChild(renderSection('Top Romania', state.romaniaStations, 'list'));
     } else if (state.category === 'adfree') {
-      els.contentArea.appendChild(renderSection('Ad-Free (SomaFM)', RadioCatalog.CURATED_ADFREE, 'grid'));
+      els.contentArea.appendChild(renderSection('Ad-Free · SomaFM', RadioCatalog.CURATED_ADFREE, 'grid'));
     } else if (state.category === 'favorites') {
       els.contentArea.appendChild(renderSection('Favorites', state.favorites, 'list'));
     } else {
-      const cached = state.genreCache[state.category] || RadioCatalog.GENRE_SEEDS[state.category] || [];
+      var cached = state.genreCache[state.category] || RadioCatalog.GENRE_SEEDS[state.category] || [];
       els.contentArea.appendChild(renderSection(catTitles[state.category], cached, 'list'));
       if (!state.genreCache[state.category]) {
-        const loaded = await RadioCatalog.getGenreStations(state.category);
-        state.genreCache[state.category] = loaded;
-        if (state.category !== 'romania' && state.category !== 'adfree' && state.category !== 'favorites') {
-          renderCurrentView(false);
+        var reqCat = state.category;
+        var loaded = await RadioCatalog.getGenreStations(reqCat);
+        state.genreCache[reqCat] = loaded;
+        if (state.category === reqCat) {
+          renderCurrentView(true);
         }
       }
     }
 
-    if (!preserveFocus) {
-      const firstCard = els.contentArea.querySelector('.focusable');
+    if (!keepFocus) {
+      var firstCard = els.contentArea.querySelector('.focusable');
       if (firstCard && !document.querySelector('.focusable.focused')) {
         setFocus(firstCard);
       }
@@ -676,53 +819,56 @@
 
   // Sleep Timer
   function cycleSleepTimer() {
-    const steps = [0, 15, 30, 60, 90];
-    const nextIdx = (steps.indexOf(state.sleepMinutes) + 1) % steps.length;
-    state.sleepMinutes = steps[nextIdx];
+    state.sleepMinutes = Logic && typeof Logic.getNextSleepMinutes === 'function'
+      ? Logic.getNextSleepMinutes(state.sleepMinutes)
+      : 0;
     clearTimeout(state.sleepTimeoutId);
     if (state.sleepMinutes === 0) {
-      els.btnSleep.textContent = '⏱ Sleep: Off';
+      els.btnSleep.textContent = 'Sleep: Off';
       els.sleepBadge.classList.add('hidden');
-      showToast('Sleep Timer off');
+      showToast('Sleep timer disabled');
     } else {
       state.sleepEndTime = Date.now() + state.sleepMinutes * 60000;
-      els.btnSleep.textContent = `⏱ Sleep: ${state.sleepMinutes}m`;
-      els.sleepBadge.textContent = `Sleep: ${state.sleepMinutes}m`;
+      els.btnSleep.textContent = 'Sleep: ' + state.sleepMinutes + 'm';
+      els.sleepBadge.textContent = 'Sleep · ' + state.sleepMinutes + 'm';
       els.sleepBadge.classList.remove('hidden');
-      showToast(`Sleep Timer set for ${state.sleepMinutes} min`);
-      state.sleepTimeoutId = setTimeout(() => {
+      showToast('Sleep timer set · ' + state.sleepMinutes + ' min');
+      state.sleepTimeoutId = setTimeout(function () {
         audio.pause();
         state.sleepMinutes = 0;
-        els.btnSleep.textContent = '⏱ Sleep: Off';
+        els.btnSleep.textContent = 'Sleep: Off';
         els.sleepBadge.classList.add('hidden');
-        showToast('Sleep Timer: Playback stopped');
+        showToast('Sleep timer ended · Playback paused');
       }, state.sleepMinutes * 60000);
     }
   }
 
-  // OLED Screen Off / Ambient Mode (45s inactivity + progressive 30-min dim to pure black)
-  let oledDimTimer = null;
-  let oledMinutes = 0;
+  // OLED Screen Burn-In Protection / Ambient Mode (45s inactivity + 30-min progressive dim to #000000)
+  var oledDimTimer = null;
+  var oledMinutes = 0;
 
   function applyOledDim() {
-    const darkness = Math.min(1, 0.15 + (oledMinutes / 30) * 0.85);
-    els.oledOverlay.style.background = `rgba(0, 0, 0, ${darkness.toFixed(3)})`;
-    // Gently dim the drifting clock box too in the last 10 minutes
-    const boxOpacity = oledMinutes >= 20 ? Math.max(0.45, 1 - (oledMinutes - 20) * 0.05) : 1;
-    els.oledDriftBox.style.opacity = String(boxOpacity.toFixed(2));
+    var dim = Logic && typeof Logic.computeOledDimState === 'function'
+      ? Logic.computeOledDimState(oledMinutes)
+      : { darkness: Math.min(1, 0.22 + (oledMinutes / 30) * 0.78), boxOpacity: 1 };
+    window.__oledDeepDim = oledMinutes >= 15;
+    els.oledOverlay.style.background = 'rgba(0, 0, 0, ' + dim.darkness.toFixed(3) + ')';
+    els.oledDriftBox.style.opacity = String(dim.boxOpacity.toFixed(2));
   }
 
   function enterOledMode() {
     if (state.oledMode) return;
     state.oledMode = true;
     oledMinutes = 0;
-    const appEl = document.getElementById('app');
-    if (appEl) appEl.classList.add('oled-active');
+    if (appEl) {
+      appEl.classList.add('oled-active');
+      appEl.setAttribute('data-oled', 'true');
+    }
     els.oledOverlay.classList.remove('hidden');
     applyOledDim();
     driftOledBox();
     state.driftTimer = setInterval(driftOledBox, 15000);
-    oledDimTimer = setInterval(() => {
+    oledDimTimer = setInterval(function () {
       if (oledMinutes < 30) {
         oledMinutes += 1;
         applyOledDim();
@@ -734,8 +880,11 @@
     if (!state.oledMode) return;
     state.oledMode = false;
     oledMinutes = 0;
-    const appEl = document.getElementById('app');
-    if (appEl) appEl.classList.remove('oled-active');
+    window.__oledDeepDim = false;
+    if (appEl) {
+      appEl.classList.remove('oled-active');
+      appEl.setAttribute('data-oled', 'false');
+    }
     els.oledOverlay.classList.add('hidden');
     els.oledOverlay.style.background = '';
     els.oledDriftBox.style.opacity = '';
@@ -745,45 +894,44 @@
   }
 
   function driftOledBox() {
-    const x = Math.floor((Math.random() - 0.5) * 320);
-    const y = Math.floor((Math.random() - 0.5) * 200);
-    els.oledDriftBox.style.transform = `translate(${x}px, ${y}px)`;
+    var x = Math.floor((Math.random() - 0.5) * 320);
+    var y = Math.floor((Math.random() - 0.5) * 190);
+    els.oledDriftBox.style.transform = 'translate(' + x + 'px, ' + y + 'px)';
   }
 
   function resetInactivityTimer() {
     clearTimeout(state.inactivityTimer);
     if (!state.isPlaying || state.oledMode) return;
-    // Auto-enter OLED ambient mode after 45 seconds of no remote activity
     state.inactivityTimer = setTimeout(enterOledMode, 45000);
   }
 
   // Clock
   function updateClock() {
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    const str = `${hh}:${mm}`;
+    var now = new Date();
+    var hh = String(now.getHours()).padStart(2, '0');
+    var mm = String(now.getMinutes()).padStart(2, '0');
+    var str = hh + ':' + mm;
     els.clockDisplay.textContent = str;
     els.oledClock.textContent = str;
 
     if (state.sleepMinutes > 0 && state.sleepEndTime > Date.now()) {
-      const rem = Math.ceil((state.sleepEndTime - Date.now()) / 60000);
-      els.sleepBadge.textContent = `Sleep: ${rem}m`;
+      var rem = Math.ceil((state.sleepEndTime - Date.now()) / 60000);
+      els.sleepBadge.textContent = 'Sleep · ' + rem + 'm';
     }
   }
 
-  // Spatial D-pad Navigation (O(1) fast-path for station lists + smooth scroll)
+  // Spatial D-pad Navigation (O(1) fast-path for lists & rails + centered smooth scroll)
   function setFocus(el) {
     if (!el) return;
-    const prev = document.querySelector('.focusable.focused');
+    var prev = document.querySelector('.focusable.focused');
     if (prev && prev !== el) prev.classList.remove('focused');
     el.classList.add('focused');
     el.focus({ preventScroll: true });
 
     if (el.classList.contains('station-row') || el.classList.contains('station-card')) {
-      const area = els.contentArea;
+      var area = els.contentArea;
       if (area) {
-        const targetTop = el.offsetTop - (area.clientHeight - el.offsetHeight) / 2;
+        var targetTop = el.offsetTop - (area.clientHeight - el.offsetHeight) / 2;
         area.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
         return;
       }
@@ -792,12 +940,66 @@
   }
 
   function moveFocus(direction) {
-    const current = document.querySelector('.focusable.focused') || document.activeElement;
+    var current = document.querySelector('.focusable.focused') || document.activeElement;
 
-    // Fast-path O(1) for vertical list rows (avoids layout thrashing on TV CPU)
-    if (current && current.classList && current.classList.contains('station-row')) {
+    // Fast-path for horizontal genre tab rail
+    if (current && current.classList && current.classList.contains('tag-chip')) {
+      if (direction === 'left' || direction === 'right') {
+        var sibling = direction === 'right' ? current.nextElementSibling : current.previousElementSibling;
+        if (sibling && sibling.classList.contains('focusable')) {
+          setFocus(sibling);
+        }
+        return;
+      }
       if (direction === 'down') {
-        const nextRow = current.nextElementSibling;
+        var firstStation = els.contentArea.querySelector('.station-row.playing, .station-card.playing') ||
+                           els.contentArea.querySelector('.focusable');
+        setFocus(firstStation || els.btnPlay);
+        return;
+      }
+    }
+
+    // Fast-path O(1) for station rows (supports both 2-column Full View and 1-column Split View)
+    if (current && current.classList && current.classList.contains('station-row')) {
+      var isFullGrid = Boolean(appEl && appEl.classList.contains('layout-full'));
+      if (isFullGrid && current.parentElement) {
+        var rows = Array.prototype.slice.call(current.parentElement.children).filter(function (el) {
+          return el.classList && el.classList.contains('focusable');
+        });
+        var rIdx = rows.indexOf(current);
+        if (rIdx >= 0) {
+          if (direction === 'right') {
+            if (rIdx % 2 === 0 && rows[rIdx + 1]) setFocus(rows[rIdx + 1]);
+            return;
+          }
+          if (direction === 'left') {
+            if (rIdx % 2 === 1 && rows[rIdx - 1]) setFocus(rows[rIdx - 1]);
+            return;
+          }
+          if (direction === 'down') {
+            if (rows[rIdx + 2]) {
+              setFocus(rows[rIdx + 2]);
+            } else if (rIdx % 2 === 1 && rows[rIdx + 1]) {
+              setFocus(rows[rIdx + 1]);
+            } else {
+              setFocus(els.btnPlay);
+            }
+            return;
+          }
+          if (direction === 'up') {
+            if (rIdx - 2 >= 0) {
+              setFocus(rows[rIdx - 2]);
+            } else {
+              var activeGridChip = document.querySelector('#genre-tabs .tag-chip.active') || document.querySelector('#genre-tabs .tag-chip');
+              if (activeGridChip) setFocus(activeGridChip);
+            }
+            return;
+          }
+        }
+      }
+
+      if (direction === 'down') {
+        var nextRow = current.nextElementSibling;
         if (nextRow && nextRow.classList.contains('focusable')) {
           setFocus(nextRow);
           return;
@@ -806,48 +1008,75 @@
         return;
       }
       if (direction === 'up') {
-        const prevRow = current.previousElementSibling;
+        var prevRow = current.previousElementSibling;
         if (prevRow && prevRow.classList.contains('focusable')) {
           setFocus(prevRow);
           return;
         }
-        const activeChip = document.querySelector('#genre-tabs .tag-chip.active') || document.querySelector('#genre-tabs .tag-chip');
+        var activeChip = document.querySelector('#genre-tabs .tag-chip.active') || document.querySelector('#genre-tabs .tag-chip');
         if (activeChip) setFocus(activeChip);
+        return;
+      }
+      if (direction === 'right') {
+        setFocus(els.btnTheme || els.btnPlay);
         return;
       }
     }
 
-    const all = Array.from(document.querySelectorAll('.focusable')).filter(el => el.offsetParent !== null);
+    // Fast-path for bottom transport bar
+    if (current && current.dataset && current.dataset.group === 'player') {
+      var playerBtns = Array.from(document.querySelectorAll('#player-bar .focusable')).filter(function (el) { return el.offsetParent !== null; });
+      var pIdx = playerBtns.indexOf(current);
+      if (direction === 'left' && pIdx > 0) {
+        setFocus(playerBtns[pIdx - 1]);
+        return;
+      }
+      if (direction === 'right' && pIdx >= 0 && pIdx < playerBtns.length - 1) {
+        setFocus(playerBtns[pIdx + 1]);
+        return;
+      }
+      if (direction === 'up') {
+        var targetItem = els.contentArea.querySelector('.station-row.playing, .station-card.playing') ||
+                         els.contentArea.querySelector('.focusable');
+        var fallbackChip = document.querySelector('#genre-tabs .tag-chip.active');
+        setFocus(targetItem || fallbackChip);
+        return;
+      }
+    }
+
+    // Geometric spatial fallback for card grids & cross-zone moves
+    var all = Array.from(document.querySelectorAll('.focusable')).filter(function (el) { return el.offsetParent !== null; });
     if (!all.length) return;
-    if (!current || !all.includes(current)) {
+    if (!current || all.indexOf(current) === -1) {
       setFocus(all[0]);
       return;
     }
 
-    const r1 = current.getBoundingClientRect();
-    const cx1 = r1.left + r1.width / 2;
-    const cy1 = r1.top + r1.height / 2;
+    var r1 = current.getBoundingClientRect();
+    var cx1 = r1.left + r1.width / 2;
+    var cy1 = r1.top + r1.height / 2;
 
-    let best = null;
-    let bestScore = Infinity;
+    var best = null;
+    var bestScore = Infinity;
 
-    for (const cand of all) {
+    for (var i = 0; i < all.length; i++) {
+      var cand = all[i];
       if (cand === current) continue;
-      const r2 = cand.getBoundingClientRect();
-      const cx2 = r2.left + r2.width / 2;
-      const cy2 = r2.top + r2.height / 2;
+      var r2 = cand.getBoundingClientRect();
+      var cx2 = r2.left + r2.width / 2;
+      var cy2 = r2.top + r2.height / 2;
 
-      const dx = cx2 - cx1;
-      const dy = cy2 - cy1;
+      var dx = cx2 - cx1;
+      var dy = cy2 - cy1;
 
       if (direction === 'left' && dx >= -10) continue;
       if (direction === 'right' && dx <= 10) continue;
       if (direction === 'up' && dy >= -10) continue;
       if (direction === 'down' && dy <= 10) continue;
 
-      const primary = (direction === 'left' || direction === 'right') ? Math.abs(dx) : Math.abs(dy);
-      const secondary = (direction === 'left' || direction === 'right') ? Math.abs(dy) : Math.abs(dx);
-      const score = primary + secondary * 2.4;
+      var primary = (direction === 'left' || direction === 'right') ? Math.abs(dx) : Math.abs(dy);
+      var secondary = (direction === 'left' || direction === 'right') ? Math.abs(dy) : Math.abs(dx);
+      var score = primary + secondary * 2.4;
 
       if (score < bestScore) {
         bestScore = score;
@@ -859,13 +1088,13 @@
   }
 
   // Event Listeners
-  document.addEventListener('click', (e) => {
-    const focusable = e.target.closest('.focusable');
+  document.addEventListener('click', function (e) {
+    var focusable = e.target.closest('.focusable');
     if (focusable) setFocus(focusable);
   }, true);
 
-  document.querySelectorAll('#genre-tabs .tag-chip').forEach(btn => {
-    btn.addEventListener('click', () => {
+  document.querySelectorAll('#genre-tabs .tag-chip').forEach(function (btn) {
+    btn.addEventListener('click', function () {
       if (btn.dataset.cat !== 'favorites') state.prevCategory = btn.dataset.cat;
       state.category = btn.dataset.cat;
       renderCurrentView(true);
@@ -873,37 +1102,32 @@
   });
 
   els.btnPlay.addEventListener('click', togglePlayPause);
-  els.btnPrev.addEventListener('click', () => playRelative(-1));
-  els.btnNext.addEventListener('click', () => playRelative(1));
-  els.btnFav.addEventListener('click', () => toggleFavorite());
-  function applyLayoutMode(full) {
-    const appEl = document.getElementById('app');
-    if (appEl) appEl.classList.toggle('layout-full', full);
-    if (els.btnLayout) els.btnLayout.textContent = full ? 'View: Full' : 'View: Split';
-    try { localStorage.setItem(STORAGE_LAYOUT, full ? 'full' : 'split'); } catch (e) {}
-  }
+  els.btnPrev.addEventListener('click', function () { playRelative(-1); });
+  els.btnNext.addEventListener('click', function () { playRelative(1); });
+  els.btnFav.addEventListener('click', function () { toggleFavorite(); });
 
   if (els.btnLayout) {
-    els.btnLayout.addEventListener('click', () => {
-      const appEl = document.getElementById('app');
-      const nextFull = !(appEl && appEl.classList.contains('layout-full'));
+    els.btnLayout.addEventListener('click', function () {
+      var nextFull = !(appEl && appEl.classList.contains('layout-full'));
       applyLayoutMode(nextFull);
+      showToast(nextFull ? 'Layout · Full Screen' : 'Layout · Split Stage');
     });
   }
 
   if (els.btnTheme) {
-    els.btnTheme.addEventListener('click', () => {
+    els.btnTheme.addEventListener('click', function () {
       if (!window.PixelScene) return;
-      const st = window.PixelScene.cycleMode();
+      var st = window.PixelScene.cycleMode();
       updateThemeUI(st);
-      showToast(st.mode === 'auto' ? `Theme: Auto (${st.detail})` : `Theme: ${st.label}`);
+      showToast(st.mode === 'auto' ? ('Scene · Auto (' + st.detail + ')') : ('Scene · ' + st.label));
     });
   }
+
   els.btnSleep.addEventListener('click', cycleSleepTimer);
   els.btnOledBar.addEventListener('click', enterOledMode);
   els.oledOverlay.addEventListener('click', exitOledMode);
 
-  window.addEventListener('keydown', (e) => {
+  window.addEventListener('keydown', function (e) {
     resetInactivityTimer();
 
     if (state.oledMode) {
@@ -916,19 +1140,13 @@
       return;
     }
 
-    const activeTag = document.activeElement && document.activeElement.tagName;
-    if (activeTag === 'INPUT' && e.keyCode === 13) {
-      els.searchSubmit.click();
-      return;
-    }
-
     switch (e.keyCode) {
       case 37: e.preventDefault(); moveFocus('left'); break;
       case 38: e.preventDefault(); moveFocus('up'); break;
       case 39: e.preventDefault(); moveFocus('right'); break;
       case 40: e.preventDefault(); moveFocus('down'); break;
       case 13: {
-        const focused = document.querySelector('.focusable.focused');
+        var focused = document.querySelector('.focusable.focused');
         if (focused) {
           e.preventDefault();
           focused.click();
@@ -982,26 +1200,32 @@
     setInterval(updateClock, 15000);
 
     try {
-      applyLayoutMode(localStorage.getItem(STORAGE_LAYOUT) === 'full');
-    } catch (e) {}
+      var storedLayout = localStorage.getItem(STORAGE_LAYOUT);
+      var initialFull = Logic && typeof Logic.resolveInitialLayoutMode === 'function'
+        ? Logic.resolveInitialLayoutMode(storedLayout)
+        : (storedLayout !== 'split');
+      applyLayoutMode(initialFull);
+    } catch (e) {
+      applyLayoutMode(true);
+    }
 
     if (window.PixelScene) {
       window.PixelScene.onChange(updateThemeUI);
       updateThemeUI();
     }
 
-    const last = loadJSON(STORAGE_LAST, null);
+    var last = loadJSON(STORAGE_LAST, null);
     if (last) {
       state.currentStation = last;
-      updatePlayerUI();
     }
+    updatePlayerUI();
 
     await renderCurrentView(false);
-    const firstChip = document.querySelector('#genre-tabs .tag-chip');
+    var firstChip = document.querySelector('#genre-tabs .tag-chip');
     setFocus(firstChip);
 
     // Refresh Romania stations from Radio Browser API in background
-    RadioCatalog.getRomaniaTop().then(list => {
+    RadioCatalog.getRomaniaTop().then(function (list) {
       if (list && list.length) {
         state.romaniaStations = list;
         if (state.category === 'romania') {

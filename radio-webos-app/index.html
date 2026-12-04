@@ -4,61 +4,98 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=1280, height=720, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <title>Radio</title>
-  <link rel="stylesheet" href="css/style.css?v=8" />
+  <title>Radio — OLED Hi-Fi Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@300;400;600;700&display=swap" />
+  <link rel="stylesheet" href="css/style.css?v=17" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 </head>
 <body>
-  <div id="app" class="app-shell">
-    <!-- Animated 16-bit Pixel Art Backdrop (12fps low-cost canvas) -->
-    <canvas id="pixel-bg" class="pixel-bg"></canvas>
+  <div id="app" class="app-shell layout-full">
+    <!-- Native 1280x720 OLED Atmospheric Canvas -->
+    <canvas id="pixel-bg" class="pixel-bg" data-testid="scene-canvas"></canvas>
     <div class="pixel-scrim"></div>
 
-    <!-- Main Content (Simplified, Cursor-Free D-Pad List) -->
+    <!-- Main TV Stage (10-Foot Cursor-Free D-Pad Architecture) -->
     <main class="main-content" id="main-content">
       <header class="top-header">
         <div class="header-left">
-          <span class="brand-name">RADIO</span>
+          <span class="brand-lockup">
+            <svg class="brand-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="2.5" fill="#F5A623" />
+              <path d="M7.5 16.5A6.4 6.4 0 0 1 7.5 7.5M16.5 7.5A6.4 6.4 0 0 1 16.5 16.5" stroke="#F5A623" stroke-width="2" stroke-linecap="round" />
+              <path d="M4.2 19.8A11 11 0 0 1 4.2 4.2M19.8 4.2A11 11 0 0 1 19.8 19.8" stroke="rgba(245,166,35,0.45)" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+            <span class="brand-name">RADIO</span>
+          </span>
+          <span class="header-divider" aria-hidden="true"></span>
           <span id="view-subtitle" class="header-sub">Top Romania</span>
         </div>
+
         <div class="header-status">
-          <span id="sleep-badge" class="sleep-badge hidden">SLEEP --</span>
+          <span id="sleep-badge" class="sleep-badge hidden">Sleep 15m</span>
+          <span id="weather-display" class="weather-display hidden"></span>
           <span id="clock-display" class="clock-display">--:--</span>
         </div>
       </header>
 
-      <section id="genre-panel" class="genre-panel">
-        <div class="quick-tags" id="genre-tabs">
-          <button class="tag-chip focusable active" data-cat="romania" data-group="genres">Romania</button>
-          <button class="tag-chip focusable" data-cat="house_trance" data-group="genres">House/Trance</button>
-          <button class="tag-chip focusable" data-cat="pop" data-group="genres">Pop</button>
-          <button class="tag-chip focusable" data-cat="chillout" data-group="genres">Chillout</button>
-          <button class="tag-chip focusable" data-cat="lounge_jazz" data-group="genres">Lounge/Jazz</button>
-          <button class="tag-chip focusable" data-cat="sleep" data-group="genres">Sleep</button>
-          <button class="tag-chip focusable" data-cat="adfree" data-group="genres">Ad-Free</button>
-          <button class="tag-chip focusable" data-cat="favorites" data-group="genres">♥ Favorites</button>
+      <nav id="genre-panel" class="genre-panel" aria-label="Radio categories">
+        <div class="quick-tags" id="genre-tabs" role="tablist">
+          <button type="button" class="tag-chip focusable active" role="tab" aria-selected="true" data-cat="romania" data-group="genres">Romania</button>
+          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="house_trance" data-group="genres">House / Trance</button>
+          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="pop" data-group="genres">Pop</button>
+          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="chillout" data-group="genres">Chillout</button>
+          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="lounge_jazz" data-group="genres">Lounge / Jazz</button>
+          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="sleep" data-group="genres">Sleep</button>
+          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="adfree" data-group="genres">Ad-Free</button>
+          <button type="button" class="tag-chip focusable" role="tab" aria-selected="false" data-cat="favorites" data-group="genres">♥ Favorites</button>
         </div>
-      </section>
+      </nav>
 
       <div class="content-split">
-        <div id="content-area" class="content-area"></div>
-        <aside class="pixel-showcase" id="pixel-showcase">
+        <div class="content-area-wrap">
+          <div id="content-area" class="content-area" data-testid="station-list-area"></div>
+        </div>
+
+        <aside class="pixel-showcase" id="pixel-showcase" aria-label="Now playing console">
           <div class="showcase-card">
             <div class="showcase-top">
-              <div class="eq-bars" id="eq-bars">
-                <span></span><span></span><span></span><span></span>
+              <div class="showcase-state-group">
+                <span id="showcase-live-dot" class="live-signal-dot hidden" aria-hidden="true"></span>
+                <span id="showcase-status" class="showcase-status">READY</span>
               </div>
-              <span id="showcase-status" class="showcase-status">READY</span>
+              <div class="eq-bars" id="eq-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span><span></span>
+              </div>
             </div>
-            <div id="showcase-title" class="showcase-title">Select a station</div>
-            <div id="showcase-sub" class="showcase-sub">Press OK to play</div>
-            <div id="showcase-theme" class="showcase-theme">Theme: Auto</div>
+
+            <div class="showcase-body">
+              <div class="showcase-art" id="showcase-art">
+                <span class="art-initials">R</span>
+              </div>
+              <div class="showcase-copy">
+                <div id="showcase-title" class="showcase-title">Select a station</div>
+                <div id="showcase-sub" class="showcase-sub">Press OK on any channel to listen</div>
+              </div>
+            </div>
+
+            <div class="showcase-footer">
+              <div id="showcase-theme" class="showcase-theme">Auto · Synthwave</div>
+              <div class="remote-hints" aria-label="TV remote color shortcuts">
+                <span class="remote-hint"><i class="rk rk-red"></i>Favs</span>
+                <span class="remote-hint"><i class="rk rk-green"></i>Play</span>
+                <span class="remote-hint"><i class="rk rk-yellow"></i>Prev</span>
+                <span class="remote-hint"><i class="rk rk-blue"></i>Next</span>
+              </div>
+            </div>
           </div>
         </aside>
       </div>
     </main>
 
-    <!-- Minimal Player Bar -->
+    <!-- Hi-Fi OLED Transport Dock -->
     <footer class="player-bar" id="player-bar">
       <div class="player-station">
         <div class="player-art" id="player-art">
@@ -67,51 +104,59 @@
         <div class="player-meta">
           <div class="player-title-row">
             <span id="player-name" class="player-name">Select a station</span>
-            <span id="player-live-badge" class="live-badge hidden">LIVE</span>
+            <span id="player-live-badge" class="live-badge hidden">ON AIR</span>
           </div>
-          <span id="player-sub" class="player-sub">OK = Play • Arrows = Scroll</span>
+          <span id="player-sub" class="player-sub">OK = Play · Arrows = Navigate</span>
         </div>
       </div>
 
       <div class="player-controls">
-        <button id="btn-prev" class="ctrl-btn focusable" data-group="player" title="Prev">
-          <svg shape-rendering="crispEdges" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="3" width="2" height="10"/><rect x="11" y="3" width="2" height="10"/><rect x="9" y="4" width="2" height="8"/><rect x="7" y="5" width="2" height="6"/><rect x="5" y="6" width="2" height="4"/></svg>
+        <button type="button" id="btn-prev" class="ctrl-btn focusable" data-group="player" aria-label="Previous station" title="Previous">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2" y="3" width="2" height="10" rx="0.5"/><path d="M13 3.2L5.5 8l7.5 4.8V3.2z"/></svg>
         </button>
-        <button id="btn-play" class="ctrl-btn ctrl-play focusable" data-group="player" title="Play / Pause">
-          <svg shape-rendering="crispEdges" width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="2" width="2" height="12"/><rect x="6" y="3" width="2" height="10"/><rect x="8" y="4" width="2" height="8"/><rect x="10" y="5" width="2" height="6"/><rect x="12" y="7" width="2" height="2"/></svg>
+        <button type="button" id="btn-play" class="ctrl-btn ctrl-play focusable" data-group="player" aria-label="Play or pause" title="Play / Pause">
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5L13.5 8 4 13.5V2.5z"/></svg>
         </button>
-        <button id="btn-next" class="ctrl-btn focusable" data-group="player" title="Next">
-          <svg shape-rendering="crispEdges" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="12" y="3" width="2" height="10"/><rect x="3" y="3" width="2" height="10"/><rect x="5" y="4" width="2" height="8"/><rect x="7" y="5" width="2" height="6"/><rect x="9" y="6" width="2" height="4"/></svg>
+        <button type="button" id="btn-next" class="ctrl-btn focusable" data-group="player" aria-label="Next station" title="Next">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="12" y="3" width="2" height="10" rx="0.5"/><path d="M3 3.2L10.5 8 3 12.8V3.2z"/></svg>
         </button>
-        <button id="btn-fav" class="ctrl-btn focusable" data-group="player" title="Favorite">
-          <svg shape-rendering="crispEdges" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="3" height="2"/><rect x="10" y="3" width="3" height="2"/><rect x="2" y="5" width="12" height="3"/><rect x="3" y="8" width="10" height="2"/><rect x="5" y="10" width="6" height="2"/><rect x="7" y="12" width="2" height="2"/></svg>
+        <button type="button" id="btn-fav" class="ctrl-btn focusable" data-group="player" aria-label="Toggle favorite" title="Favorite">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 13.4l-1-.9C3.6 9.5 1.8 7.8 1.8 5.6A3.2 3.2 0 0 1 5 2.4c1.1 0 2.2.5 3 1.4.8-.9 1.9-1.4 3-1.4a3.2 3.2 0 0 1 3.2 3.2c0 2.2-1.8 3.9-5.2 6.9l-1 .9z"/></svg>
         </button>
       </div>
 
       <div class="player-extras">
-        <button id="btn-layout" class="extra-btn focusable" data-group="player">View: Split</button>
-        <button id="btn-theme" class="extra-btn focusable" data-group="player">Theme: Auto</button>
-        <button id="btn-sleep" class="extra-btn focusable" data-group="player">Sleep: Off</button>
-        <button id="btn-oled-bar" class="extra-btn focusable" data-group="player">OLED</button>
+        <button type="button" id="btn-layout" class="extra-btn focusable" data-group="player" aria-label="Switch layout view">View: Full</button>
+        <button type="button" id="btn-theme" class="extra-btn extra-btn-scene focusable" data-group="player" aria-label="Cycle visual scene">Scene: Auto</button>
+        <button type="button" id="btn-sleep" class="extra-btn focusable" data-group="player" aria-label="Cycle sleep timer">Sleep: Off</button>
+        <button type="button" id="btn-oled-bar" class="extra-btn extra-btn-oled focusable" data-group="player" aria-label="Enter OLED ambient mode">OLED</button>
       </div>
     </footer>
   </div>
 
-  <!-- OLED Burn-in Protection / Ambient Overlay -->
-  <div id="oled-overlay" class="oled-overlay hidden">
+  <!-- OLED Burn-In Protection / Ambient Screensaver -->
+  <div id="oled-overlay" class="oled-overlay hidden" data-testid="oled-overlay">
     <div id="oled-drift-box" class="oled-drift-box">
       <div id="oled-clock" class="oled-clock">22:30</div>
-      <div id="oled-station" class="oled-station">Groove Salad</div>
-      <div id="oled-genre" class="oled-genre">Ad-Free</div>
-      <div class="oled-hint">Press any key to return</div>
+      <div class="oled-rule" aria-hidden="true"></div>
+      <div class="oled-now-row">
+        <div class="oled-eq" id="oled-eq" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div id="oled-station" class="oled-station">Groove Salad</div>
+      </div>
+      <div id="oled-genre" class="oled-genre">Ad-Free · Chillout</div>
+      <div id="oled-scene-label" class="oled-scene-label">Aurora OLED</div>
+      <div class="oled-hint">OK = Play / Pause · Any other key to return</div>
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <audio id="audio-player" preload="none"></audio>
-  <script src="js/pixel_scene.js?v=14"></script>
-  <script src="js/stations.js?v=14"></script>
-  <script src="js/app.js?v=14"></script>
+  <script src="js/radio_logic.js?v=17"></script>
+  <script src="js/pixel_scene.js?v=17"></script>
+  <script src="js/stations.js?v=17"></script>
+  <script src="js/app.js?v=17"></script>
 </body>
 </html>
