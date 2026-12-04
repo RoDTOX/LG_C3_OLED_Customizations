@@ -292,6 +292,16 @@
     resetInactivityTimer();
   }
 
+  function markStationUnavailable(station) {
+    state.healthCache[station.id] = { online: false, checkedAt: Date.now() };
+    applyHealthToDom(station.id, false);
+    state.isPlaying = false;
+    window.__radioIsPlaying = false;
+    updatePlayerUI();
+    highlightPlayingCards();
+    showToast('Stream unavailable · ' + station.name);
+  }
+
   function handlePlaybackError(station) {
     var failedUrl = state.currentUrls[state.currentUrlIndex];
     recordUrlQos(station.id, failedUrl, false);
@@ -303,13 +313,31 @@
       return;
     }
 
-    state.healthCache[station.id] = { online: false, checkedAt: Date.now() };
-    applyHealthToDom(station.id, false);
-    state.isPlaying = false;
-    window.__radioIsPlaying = false;
-    updatePlayerUI();
-    highlightPlayingCards();
-    showToast('Stream unavailable · ' + station.name);
+    // Level 2 Live Rescue Fallback: query Radio Browser for a fresh alternate mirror once
+    if (!station._rescued && RadioCatalog && typeof RadioCatalog.rescueStationStreams === 'function') {
+      station._rescued = true;
+      showToast('Searching backup stream · ' + station.name);
+      RadioCatalog.rescueStationStreams(station).then(function (freshUrls) {
+        var added = [];
+        for (var i = 0; i < freshUrls.length; i++) {
+          if (state.currentUrls.indexOf(freshUrls[i]) === -1) {
+            state.currentUrls.push(freshUrls[i]);
+            added.push(freshUrls[i]);
+          }
+        }
+        if (added.length && state.currentStation && state.currentStation.id === station.id) {
+          showToast('Backup stream found · ' + station.name);
+          startStreamAtIndex(station, state.currentUrlIndex + 1);
+          return;
+        }
+        markStationUnavailable(station);
+      }).catch(function () {
+        markStationUnavailable(station);
+      });
+      return;
+    }
+
+    markStationUnavailable(station);
   }
 
   audio.addEventListener('playing', function () {

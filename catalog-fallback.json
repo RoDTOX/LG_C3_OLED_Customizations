@@ -1,0 +1,22 @@
+{
+  "version": "1.1.0",
+  "countries": {
+    "US": [
+      { "id": "fb-us-kexp", "name": "KEXP 90.3 Seattle", "url": "https://kexp-mp3-128.streamguys1.com/kexp128.mp3", "tags": "indie, alternative, rock, music", "country": "US", "bitrate": 128 },
+      { "id": "fb-us-npr", "name": "NPR Program Stream", "url": "https://npr-ice.streamguys1.com/live.mp3", "tags": "news, talk, public radio", "country": "US", "bitrate": 128 },
+      { "id": "fb-us-frisky", "name": "FRISKY Radio", "url": "https://stream2.friskyradio.com/frisky_mp3_hi", "tags": "progressive house, trance, electronic", "country": "US", "bitrate": 128 }
+    ],
+    "GB": [
+      { "id": "fb-gb-bbcws", "name": "BBC World Service", "url": "https://stream.live.vc.bbcmedia.co.uk/bbc_world_service", "tags": "news, talk, public radio", "country": "GB", "bitrate": 128 },
+      { "id": "fb-gb-rp", "name": "Radio Paradise Main", "url": "https://stream.radioparadise.com/aac-128", "tags": "eclectic, rock, indie, ad-free", "country": "GB", "bitrate": 128, "adFree": true }
+    ],
+    "DE": [
+      { "id": "fb-de-dlf", "name": "Deutschlandfunk", "url": "https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3", "tags": "news, talk, public radio", "country": "DE", "bitrate": 128 },
+      { "id": "fb-de-sunshine", "name": "Sunshine Live", "url": "https://stream.sunshine-live.de/live/mp3-192/stream.sunshine-live.de/", "tags": "electronic, techno, house, trance", "country": "DE", "bitrate": 192 }
+    ],
+    "FR": [
+      { "id": "fb-fr-fip", "name": "FIP Radio France", "url": "https://icecast.radiofrance.fr/fip-midfi.mp3", "tags": "eclectic, jazz, chill, soul", "country": "FR", "bitrate": 128 },
+      { "id": "fb-fr-inter", "name": "France Inter", "url": "https://icecast.radiofrance.fr/franceinter-midfi.mp3", "tags": "news, talk, public radio", "country": "FR", "bitrate": 128 }
+    ]
+  }
+}

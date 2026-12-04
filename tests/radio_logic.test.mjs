@@ -86,3 +86,41 @@ test('resolveInitialLayoutMode defaults to Full View unless explicitly split', (
   assert.equal(RadioLogic.resolveInitialLayoutMode('full'), true);
   assert.equal(RadioLogic.resolveInitialLayoutMode('split'), false);
 });
+
+test('isNewsOrTalkStation and filterStationsByMode separate music from news/talk', () => {
+  const sample = [
+    { id: '1', name: 'Kiss FM', tags: 'pop, hits, top 40' },
+    { id: '2', name: 'BBC World Service', tags: 'news, talk, public radio' },
+    { id: '3', name: 'Radio Romania Actualitati', tags: 'public radio, news' },
+    { id: '4', name: 'KEXP', tags: 'indie, alternative, rock' }
+  ];
+  assert.equal(RadioLogic.isNewsOrTalkStation(sample[0]), false);
+  assert.equal(RadioLogic.isNewsOrTalkStation(sample[1]), true);
+  assert.deepEqual(RadioLogic.filterStationsByMode(sample, 'music').map(s => s.id), ['1', '4']);
+  assert.deepEqual(RadioLogic.filterStationsByMode(sample, 'news').map(s => s.id), ['2', '3']);
+  assert.equal(RadioLogic.filterStationsByMode(sample, 'top').length, 4);
+});
+
+test('mergeStationCatalogs deduplicates by name and aggregates up to 4 mirror URLs', () => {
+  const primary = [{ id: 'a', name: 'Kiss FM', url: 'https://m1/kiss.aacp' }];
+  const secondary = [
+    { id: 'b', name: 'Kiss FM!', url: 'https://m2/kiss.mp3' },
+    { id: 'c', name: 'Kiss FM', urls: ['https://m3/kiss.mp3', 'https://m4/kiss.mp3', 'https://m5/kiss.mp3'] }
+  ];
+  const merged = RadioLogic.mergeStationCatalogs(primary, secondary, 10);
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged[0].urls, [
+    'https://m1/kiss.aacp',
+    'https://m2/kiss.mp3',
+    'https://m3/kiss.mp3',
+    'https://m4/kiss.mp3'
+  ]);
+});
+
+test('normalizeCountryCode maps UK -> GB and falls back to GLOBAL', () => {
+  const supported = ['GLOBAL', 'US', 'GB', 'DE', 'RO'];
+  assert.equal(RadioLogic.normalizeCountryCode('uk', supported), 'GB');
+  assert.equal(RadioLogic.normalizeCountryCode('ro', supported), 'RO');
+  assert.equal(RadioLogic.normalizeCountryCode('zz', supported), 'GLOBAL');
+  assert.equal(RadioLogic.normalizeCountryCode('', supported), 'GLOBAL');
+});

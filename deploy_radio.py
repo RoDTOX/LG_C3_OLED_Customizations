@@ -9,8 +9,8 @@ import time
 import posixpath
 from tv_setup import get_ssh, run_cmd
 
-APP_ID = "com.bogdan.radio"
-APP_VERSION = "1.0.0"
+APP_ID = "com.rodtox.viberadio"
+APP_VERSION = "1.1.0"
 LOCAL_APP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "radio-webos-app")
 LOCAL_IPK_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{APP_ID}_{APP_VERSION}_all.ipk")
 REMOTE_APP_DIR = f"/media/developer/apps/usr/palm/applications/{APP_ID}"
@@ -37,8 +37,8 @@ def build_ipk(app_dir, out_ipk):
         "Priority: optional\n"
         "Architecture: all\n"
         f"Installed-Size: {total_size}\n"
-        "Maintainer: Bogdan\n"
-        "Description: Radio\n"
+        "Maintainer: RoDTOX\n"
+        "Description: VibeRadio\n"
         "webOS-Package-Format-Version: 2\n"
     ).encode("utf-8")
 

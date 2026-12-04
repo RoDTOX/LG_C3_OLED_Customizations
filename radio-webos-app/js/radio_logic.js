@@ -135,6 +135,82 @@
     return storedValue !== 'split';
   }
 
+  function isNewsOrTalkStation(station) {
+    if (!station) return false;
+    var text = (String(station.tags || '') + ' ' + String(station.name || '')).toLowerCase();
+    return /\b(news|talk|public radio|information|speech|politics|business|sport|sports|actualitati|info|bbc world|npr|france inter|france info|deutschlandfunk)\b/.test(text);
+  }
+
+  function filterStationsByMode(stations, mode) {
+    var list = Array.isArray(stations) ? stations : [];
+    var m = String(mode || 'top').toLowerCase();
+    if (m === 'news') {
+      return list.filter(function (s) { return isNewsOrTalkStation(s); });
+    }
+    if (m === 'music') {
+      return list.filter(function (s) { return !isNewsOrTalkStation(s); });
+    }
+    return list.slice();
+  }
+
+  function normalizeCountryCode(code, supportedCodes) {
+    var clean = String(code || '').trim().toUpperCase();
+    if (!clean) return 'GLOBAL';
+    if (clean === 'UK') clean = 'GB';
+    if (Array.isArray(supportedCodes) && supportedCodes.length) {
+      return supportedCodes.indexOf(clean) !== -1 ? clean : 'GLOBAL';
+    }
+    return /^[A-Z]{2}$/.test(clean) ? clean : 'GLOBAL';
+  }
+
+  function mergeStationCatalogs(primary, secondary, limit) {
+    var byKey = {};
+    var result = [];
+
+    function collectUrls(st) {
+      var out = [];
+      function addUrl(u) {
+        if (u && typeof u === 'string' && out.indexOf(u) === -1) out.push(u);
+      }
+      addUrl(st.url);
+      addUrl(st.fallbackUrl);
+      if (Array.isArray(st.urls)) {
+        for (var i = 0; i < st.urls.length; i++) addUrl(st.urls[i]);
+      }
+      return out;
+    }
+
+    function ingest(list) {
+      if (!Array.isArray(list)) return;
+      for (var i = 0; i < list.length; i++) {
+        var s = list[i];
+        if (!s || !s.name) continue;
+        var key = String(s.name).toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!key) continue;
+        var urls = collectUrls(s);
+        if (!urls.length) continue;
+
+        if (byKey[key]) {
+          var existing = byKey[key];
+          for (var j = 0; j < urls.length; j++) {
+            if (existing.urls.indexOf(urls[j]) === -1 && existing.urls.length < 4) {
+              existing.urls.push(urls[j]);
+            }
+          }
+          continue;
+        }
+
+        var copy = Object.assign({}, s, { url: urls[0], urls: urls.slice(0, 4) });
+        byKey[key] = copy;
+        result.push(copy);
+      }
+    }
+
+    ingest(primary);
+    ingest(secondary);
+    return limit ? result.slice(0, limit) : result;
+  }
+
   return {
     SLEEP_STEPS: SLEEP_STEPS,
     resolveAutoSceneKey: resolveAutoSceneKey,
@@ -145,6 +221,10 @@
     computeOledDimState: computeOledDimState,
     formatStationMeta: formatStationMeta,
     formatChannelNumber: formatChannelNumber,
-    resolveInitialLayoutMode: resolveInitialLayoutMode
+    resolveInitialLayoutMode: resolveInitialLayoutMode,
+    isNewsOrTalkStation: isNewsOrTalkStation,
+    filterStationsByMode: filterStationsByMode,
+    normalizeCountryCode: normalizeCountryCode,
+    mergeStationCatalogs: mergeStationCatalogs
   };
 }));
