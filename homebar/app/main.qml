@@ -28,6 +28,7 @@ WebOSWindow {
     // a HOME already started the app (right after a boot), and must not hide
     // a panel that is up.
     property bool preloaded: isPreload(startupParams())
+    property bool bootStart: isBoot(startupParams())
     property bool initialized: false
     function startupParams() {
         // SAM's native lifecycle passes cold-launch arguments as "parameters";
@@ -46,11 +47,12 @@ WebOSWindow {
         return launchParams;
     }
     function isPreload(p) { return p !== null && p !== undefined && p.preload === true; }
+    function isBoot(p) { return p !== null && p !== undefined && p.boot === true; }
     // A quiet start is the helper preloading the panel while another app is
     // in front: then the window is not mapped at all, so nothing can flash
     // over the picture (there is no spinner to take down either).
     function isQuiet(p) { return p !== null && p !== undefined && p.quiet === true; }
-    visible: !preloaded
+    visible: !preloaded && !bootStart
     // The app manager keeps its loading spinner on screen until a launched
     // app shows a window: a preloaded start maps the window for a moment,
     // with the panel faded out (nothing is drawn), and hides it again.
@@ -64,6 +66,8 @@ WebOSWindow {
     // panel log records what came of each.
     property string backMode: ""
     function closeByBack() {
+        bootReclaimUntil = 0;
+        bootShowTimer.stop();
         var mode = !nativeHome ? "none" : backMode || "none";
         note("BACK close: mode " + mode);
         if (mode === "key") {
@@ -128,10 +132,15 @@ WebOSWindow {
         } catch (e) { note("EXIT not claimed: " + e); }
         var startup = startupParams();
         preloaded = isPreload(startup);   // ends the binding
+        bootStart = isBoot(startup);
         if (preloaded && !isQuiet(startup)) { win.visible = true; mapTimer.start(); }
         // Launching the regular app tile while takeover is enabled must bring
         // the Home instance forward, not leave two independent panels running.
         initialized = true;
+        if (bootStart) {
+            note("cold boot startup -> handleBootWake");
+            handleBootWake();
+        }
         home.http("/home", function(r) {
             win.backMode = r.backMode || "";
             if (!nativeHome && r.nativeHome) home.http("/launch?id=com.webos.app.home", function() { win.hide(); Qt.quit(); });
@@ -156,8 +165,77 @@ WebOSWindow {
                    + (win.active ? ", active" : ", inactive") + ", panel " + (home.foreground ? "up" : "down"));
         } catch (e) {}
     }
-    onActiveChanged: if (initialized) note("window " + (active ? "active" : "inactive"))
+    onActiveChanged: {
+        if (!initialized) return;
+        note("window " + (active ? "active" : "inactive"));
+        if (!active && !bootReclaimed && Date.now() < bootReclaimUntil && win.visible && home.foreground) {
+            bootReclaimed = true;
+            bootReclaimUntil = 0;
+            note("boot: Live TV took focus -> reclaiming for Homebar");
+            hideTimer.stop(); showAnimTimer.stop();
+            win.visible = false;
+            remapTimer.restart();
+        }
+    }
     onVisibleChanged: if (initialized) note("window " + (visible ? "shown" : "hidden"))
+
+    // webOS 6 Quick Start+ wake-up sends {"boot":true} with no foreground card
+    // behind Homebar (black screen), followed ~1.0s and ~2.5s later by empty {}
+    // launches. On {"boot":true}:
+    //  1) Guard empty {} launches for 6s so Homebar never flickers.
+    //  2) If no CARD is running underneath, launch Live TV first so live video
+    //     is already playing behind Homebar, then show Homebar on top with
+    //     active focus (reclaiming focus once if Live TV steals it on mount).
+    property double bootWakeUntil: 0
+    property double bootReclaimUntil: 0
+    property bool bootReclaimed: false
+    function isEmptyLaunch(p) {
+        if (!p || typeof p !== "object") return true;
+        for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) return false;
+        return true;
+    }
+    Timer {
+        id: bootShowTimer
+        interval: 500
+        onTriggered: {
+            note("boot -> show over Live TV");
+            if (win.visible) { hideTimer.stop(); showAnimTimer.stop(); win.visible = false; remapTimer.restart(); }
+            else show();
+        }
+    }
+    function handleBootWake() {
+        var now = Date.now();
+        bootWakeUntil = now + 6000;
+        bootReclaimUntil = 0;
+        bootReclaimed = false;
+        bootShowTimer.stop();
+        home.http("/foreground", function(r) {
+            var list = r.foregroundAppInfo || [], hasCard = false;
+            for (var i = 0; i < list.length; i++) {
+                if (/CARD$/.test(list[i].windowType || "") && list[i].appId !== "com.webos.app.home") {
+                    hasCard = true;
+                    break;
+                }
+            }
+            if (!hasCard) {
+                note("boot: no card in front -> launching Live TV underneath");
+                bootReclaimUntil = Date.now() + 3500;
+                home.http("/launch?id=com.webos.app.livetv", function() {}, function() {});
+                hideTimer.stop(); showAnimTimer.stop();
+                home.foreground = false;
+                win.visible = false;
+                bootShowTimer.restart();
+            } else {
+                note("boot: card already in front -> showing Homebar");
+                if (win.visible && (home.foreground || showAnimTimer.running) && win.active) return;
+                if (win.visible) { hideTimer.stop(); showAnimTimer.stop(); win.visible = false; remapTimer.restart(); }
+                else show();
+            }
+        }, function() {
+            if (win.visible) { hideTimer.stop(); showAnimTimer.stop(); win.visible = false; remapTimer.restart(); }
+            else show();
+        });
+    }
 
     // Each launch: HOME while the panel is up hides it, otherwise shows it;
     // the boot hook's preload only makes sure the process is there.
@@ -165,6 +243,20 @@ WebOSWindow {
         if (!initialized) return;
         note("launch " + JSON.stringify(launchParams || {}).slice(0, 160));
         if (isPreload(launchParams)) return;
+        var now = Date.now();
+        if (launchParams && launchParams.boot === true) {
+            handleBootWake();
+            return;
+        }
+        // Empty {} launches on webOS 6 are internal SAM wake/focus pokes,
+        // never a user HOME button press (which carries launchType:"homeKey").
+        if (nativeHome && isEmptyLaunch(launchParams)) {
+            if (now < bootWakeUntil) { note("-> ignored wake-up empty launch"); return; }
+            if (win.visible && (home.foreground || showAnimTimer.running) && win.active) {
+                note("-> ignored empty launch while up");
+                return;
+            }
+        }
         // Settings → Remote button waiting for a press: the press may be the
         // button already bound to Homebar, whose launch must not hide the panel.
         if (win.visible && home.foreground && (home.buttonStep === "first" || home.buttonStep === "second")) return;
@@ -203,6 +295,8 @@ WebOSWindow {
         } catch (e) { note("claims: " + e); }
     }
     function hide() {
+        bootReclaimUntil = 0;
+        bootShowTimer.stop();
         showAnimTimer.stop();
         home.foreground = false;   // runs the panel's smooth 380 ms fade-out
         hideTimer.restart();
@@ -212,13 +306,13 @@ WebOSWindow {
     Panel {
         id: home
         anchors.fill: parent
-        foreground: !win.preloaded
+        foreground: !win.preloaded && !win.bootStart
         onCloseRequested: if (home.closeReason === "back") win.closeByBack(); else win.hide()
         // A timeout is not a BACK press: hide this overlay window only, so
         // the system keeps the Magic Remote pointer where it is.
         onTimeoutRequested: win.hide()
         // Original LG Home: SAM opens it as a card; we step aside.
         onStockRequested: http("/launch?id=com.webos.app.home", function() { win.hide(); })
-        Component.onCompleted: { home.ready = true; home.loadInputs(); if (!win.preloaded) home.forceActiveFocus(); }
+        Component.onCompleted: { home.ready = true; home.loadInputs(); if (!win.preloaded && !win.bootStart) home.forceActiveFocus(); }
     }
 }
